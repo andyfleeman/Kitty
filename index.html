@@ -181,8 +181,17 @@ canvas { display:block; }
         <div class="cat-avatar-frame"><canvas id="av-s-nugget" width="64" height="64"></canvas></div>
         <div class="cat-avatar-label">Nugget</div>
       </div>
+      <div class="cat-avatar-wrap" id="sw-poop" onclick="selectCat('poop')">
+        <div class="cat-avatar-frame"><canvas id="av-s-poop" width="64" height="64"></canvas></div>
+        <div class="cat-avatar-label">Poop</div>
+      </div>
+      <div class="cat-avatar-wrap" id="sw-baby" onclick="selectCat('baby')">
+        <div class="cat-avatar-frame"><canvas id="av-s-baby" width="64" height="64"></canvas></div>
+        <div class="cat-avatar-label">Baby</div>
+      </div>
     </div>
     <div class="nugget-opts" id="s-nugget-opts"></div>
+    <div class="nugget-opts" id="s-poop-opts"></div>
     <div class="cat-color-row" id="splash-color-row">
       <input type="color" id="splashCatColor" class="cat-wheel-sm" value="#ff8c42">
       <span class="wheel-label">Color</span>
@@ -229,8 +238,17 @@ canvas { display:block; }
         <div class="cat-avatar-frame"><canvas id="av-g-nugget" width="64" height="64"></canvas></div>
         <div class="cat-avatar-label">Nugget</div>
       </div>
+      <div class="cat-avatar-wrap" id="gw-poop" onclick="selectCat('poop')">
+        <div class="cat-avatar-frame"><canvas id="av-g-poop" width="64" height="64"></canvas></div>
+        <div class="cat-avatar-label">Poop</div>
+      </div>
+      <div class="cat-avatar-wrap" id="gw-baby" onclick="selectCat('baby')">
+        <div class="cat-avatar-frame"><canvas id="av-g-baby" width="64" height="64"></canvas></div>
+        <div class="cat-avatar-label">Baby</div>
+      </div>
     </div>
     <div class="nugget-opts" id="g-nugget-opts"></div>
+    <div class="nugget-opts" id="g-poop-opts"></div>
     <div class="cat-color-row" id="go-color-row">
       <input type="color" id="goCatColor" class="cat-wheel-sm" value="#ff8c42">
       <span class="wheel-label">Color</span>
@@ -543,6 +561,10 @@ let catIsNugget = localStorage.getItem('kittyUsingNugget') === '1';
 let nuggetShape = localStorage.getItem('kittyNuggetShape') || 'classic';
 let nuggetStyle = localStorage.getItem('kittyNuggetStyle') || 'plain';
 let nuggetPickedColor = localStorage.getItem('kittyNuggetColor') || '#e8a63a';
+let catIsPoop = localStorage.getItem('kittyUsingPoop') === '1';
+let catIsBaby = localStorage.getItem('kittyUsingBaby') === '1';
+let poopStyle = localStorage.getItem('kittyPoopStyle') || 'plain';
+let poopPickedColor = localStorage.getItem('kittyPoopColor') || '#7a4a22';
 let lastBoostX = 0;
 // Each portal drops you into a different-looking world until the next portal
 const WORLDS = [
@@ -732,6 +754,28 @@ const SFX = (() => {
       .then(buf => { chickenBuf = buf; })
       .catch(() => { chickenLoading = false; });
   }
+  function wah() {
+    if (!ctx || muted) return;
+    const now = ctx.currentTime;
+    const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    o.type = 'sawtooth'; f.type = 'bandpass'; f.Q.value = 3;
+    o.connect(f); f.connect(g); g.connect(master);
+    o.frequency.setValueAtTime(480, now); o.frequency.linearRampToValueAtTime(640, now + 0.12); o.frequency.exponentialRampToValueAtTime(380, now + 0.42);
+    f.frequency.setValueAtTime(700, now); f.frequency.linearRampToValueAtTime(1600, now + 0.15); f.frequency.linearRampToValueAtTime(900, now + 0.42);
+    g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(0.5, now + 0.04);
+    g.gain.setValueAtTime(0.5, now + 0.3); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.46);
+    o.start(now); o.stop(now + 0.5);
+  }
+  function plop() {
+    if (!ctx || muted) return;
+    const now = ctx.currentTime;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.connect(g); g.connect(master); o.type = 'sine';
+    o.frequency.setValueAtTime(520, now); o.frequency.exponentialRampToValueAtTime(90, now + 0.16);
+    g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(0.6, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+    o.start(now); o.stop(now + 0.25);
+  }
   function chicken() {
     if (!ctx) return;
     if (!chickenBuf) { loadChicken(); return; }
@@ -878,7 +922,7 @@ const SFX = (() => {
     gn.gain.setValueAtTime(0.45,now); gn.gain.exponentialRampToValueAtTime(0.0001,now+0.7);
     src.start(now);
   }
-  return { startMusic, meow, chicken, loadChicken, hit, roar, chaosRoar, setVol, toggle, isMuted: () => muted, toggleFx, isFxOff: () => fxOff,
+  return { startMusic, meow, chicken, plop, wah, loadChicken, hit, roar, chaosRoar, setVol, toggle, isMuted: () => muted, toggleFx, isFxOff: () => fxOff,
            getVol: () => Math.round(volume / 0.72 * 100) };
 })();
 
@@ -1515,12 +1559,13 @@ function drawStar5(x,y,r,c1,c2) {
 
 // ── LION / CHAOS OVERLAYS ──
 function drawLionMane(x, y, angle) {
-  const nsh = NUGGET_SHAPES[nuggetShape] || NUGGET_SHAPES.classic;
-  const sz = catIsNugget ? nsh.sz : catIsFat ? 44 : 26;
-  const hx = catIsNugget ? nsh.head[0]*sz : catIsFat ? sz*0.45 : sz*0.4;
-  const hy = catIsNugget ? nsh.head[1]*sz : catIsFat ? -sz*0.85 : -sz*1.1;
+  const nsh = foodShape(catIsPoop ? 'poop' : nuggetShape);
+  const isFood = catIsNugget || catIsPoop;
+  const sz = catIsBaby ? 26 : isFood ? nsh.sz : catIsFat ? 44 : 26;
+  const hx = catIsBaby ? 0 : isFood ? nsh.head[0]*sz : catIsFat ? sz*0.45 : sz*0.4;
+  const hy = catIsBaby ? -22 : isFood ? nsh.head[1]*sz : catIsFat ? -sz*0.85 : -sz*1.1;
   const pulse = 1 + Math.sin(frameCount * 0.22) * 0.15;
-  const maneR = (catIsNugget ? nsh.headR*sz*1.7 : catIsFat ? sz*0.95 : sz*1.05) * pulse;
+  const maneR = (catIsBaby ? 30 : isFood ? nsh.headR*sz*1.7 : catIsFat ? sz*0.95 : sz*1.05) * pulse;
   ctx.save();
   ctx.translate(x, y); ctx.rotate(angle); ctx.scale(catSquish, catStretch);
   // Soft glow behind mane
@@ -1868,6 +1913,11 @@ const NUGGET_SHAPES = {
     pts:[[-1.65,0.2,1],[-1.0,-0.12],[-0.4,-0.45],[0.2,-0.48],[0.55,-0.62],[0.78,-1.05],[0.92,-1.42],[1.2,-1.55],[1.45,-1.4],[1.42,-1.22],[1.12,-1.18],[1.0,-0.95],[0.9,-0.45],[0.78,0.0],[0.78,0.72,1],[0.46,0.74,1],[0.43,0.35],[-0.3,0.35],[-0.33,0.74,1],[-0.64,0.74,1],[-0.67,0.25],[-1.0,0.22]],
     eye:[1.2,-1.36], mouth:[1.36,-1.24], head:[1.2,-1.35], headR:0.34, horn:[1.12,-1.52,0.35] },
 };
+// Poop emoji: three swirled tiers with a curly tip (front-facing, uses the same styles as the nugget)
+const POOP_SHAPE = { label:'Poop', sz:28, front:true, swirl:true,
+  pts:[[-1.0,0.58],[-1.08,0.25],[-0.85,0.04],[-0.92,-0.18],[-0.66,-0.36],[-0.66,-0.58],[-0.36,-0.76],[-0.12,-0.95],[0.05,-1.28,1],[0.22,-0.95],[0.46,-0.76],[0.66,-0.58],[0.66,-0.36],[0.92,-0.18],[0.85,0.04],[1.08,0.25],[1.0,0.58],[0.5,0.7],[-0.5,0.7]],
+  eye:[0,-0.1], mouth:[0,0.3], head:[0,-0.25], headR:0.78, horn:[0.3,-0.86,0.35] };
+function foodShape(k) { return k==='poop' ? POOP_SHAPE : (NUGGET_SHAPES[k] || NUGGET_SHAPES.classic); }
 const NUGGET_STYLES = [['plain','🍗 Classic'],['rainbow','🌈 Rainbow'],['unicorn','🦄 Unicorn'],['lion','🦁 Lion']];
 const RAINBOW = ['#ff3366','#ff8800','#ffdd00','#66dd22','#22ccaa','#5577ff','#cc33ff'];
 
@@ -1884,10 +1934,9 @@ function nuggetPath(pts, sz) {
   ctx.closePath();
 }
 
-function drawNugget(x, y, angle) {
-  const sh=NUGGET_SHAPES[nuggetShape]||NUGGET_SHAPES.classic, sz=sh.sz;
-  const style=nuggetStyle, rainbow=style==='rainbow';
-  const col=nuggetPickedColor;
+function drawNugget(x, y, angle, shapeKey=nuggetShape, style=nuggetStyle, col=nuggetPickedColor) {
+  const sh=foodShape(shapeKey), sz=sh.sz;
+  const rainbow=style==='rainbow';
   const outline = rainbow ? '#4a2060' : hslDarken(col,0.42);
   const [hx,hy]=[sh.head[0]*sz, sh.head[1]*sz];
   ctx.save();
@@ -1933,6 +1982,15 @@ function drawNugget(x, y, angle) {
   }
   ctx.fill(); ctx.restore();
   nuggetPath(sh.pts,sz); ctx.strokeStyle=outline; ctx.lineWidth=2.5; ctx.lineJoin='round'; ctx.stroke();
+  if(sh.swirl){
+    // Swirl tier lines
+    ctx.save(); nuggetPath(sh.pts,sz); ctx.clip();
+    ctx.strokeStyle = rainbow ? 'rgba(60,20,80,0.45)' : hslDarken(col,0.25); ctx.lineWidth=2.6; ctx.lineCap='round';
+    for(const [ty,tw] of [[0.06,0.95],[-0.34,0.72],[-0.74,0.42]]){
+      ctx.beginPath(); ctx.moveTo(-tw*sz,ty*sz); ctx.quadraticCurveTo(0,(ty+0.22)*sz,tw*sz,ty*sz); ctx.stroke();
+    }
+    ctx.restore();
+  } else {
   // Breading crumbs
   ctx.save(); nuggetPath(sh.pts,sz); ctx.clip();
   for(let i=0;i<26;i++){
@@ -1941,6 +1999,7 @@ function drawNugget(x, y, angle) {
     ctx.fillStyle='rgba(255,240,180,0.5)'; ctx.beginPath(); ctx.arc(cx-1.2,cy-1.2,1.1,0,Math.PI*2); ctx.fill();
   }
   ctx.restore();
+  }
   // Shine
   const shx=sh.front?-sz*0.35:hx-sz*0.2, shy=sh.front?-sz*0.4:hy-sz*0.15;
   const hs=ctx.createRadialGradient(shx,shy,0,shx,shy,sz*0.6);
@@ -1992,17 +2051,109 @@ function drawNugget(x, y, angle) {
 }
 
 // Draws the current nugget scaled to fit a square preview of `box` px (used by the picker thumbnails)
-function drawNuggetFit(box) {
-  const sh=NUGGET_SHAPES[nuggetShape]||NUGGET_SHAPES.classic, sz=sh.sz;
+function drawNuggetFit(box, shapeKey=nuggetShape, style=nuggetStyle, col=nuggetPickedColor) {
+  const sh=foodShape(shapeKey), sz=sh.sz;
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
   const add=(x,y)=>{x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);};
   for(const p of sh.pts) add(p[0],p[1]);
-  if(nuggetStyle==='unicorn'){ const [ux,uy,t]=sh.horn; add(ux+Math.sin(t)*0.62, uy-Math.cos(t)*0.62); add(ux-1,uy+0.6); }
-  if(nuggetStyle==='lion'){ const r=sh.headR*(sh.front?1.55:2.0); add(sh.head[0]-r,sh.head[1]-r); add(sh.head[0]+r,sh.head[1]+r); }
+  if(style==='unicorn'){ const [ux,uy,t]=sh.horn; add(ux+Math.sin(t)*0.62, uy-Math.cos(t)*0.62); add(ux-1,uy+0.6); }
+  if(style==='lion'){ const r=sh.headR*(sh.front?1.55:2.0); add(sh.head[0]-r,sh.head[1]-r); add(sh.head[0]+r,sh.head[1]+r); }
   if(sh.legs) add(0,0.95);
   const w=(x1-x0)*sz, h=(y1-y0)*sz, k=Math.min(box/w, box/h);
   ctx.scale(k,k); ctx.translate(-(x0+x1)/2*sz, -(y0+y1)/2*sz);
-  drawNugget(0,0,0);
+  drawNugget(0,0,0,shapeKey,style,col);
+}
+
+// Baby doll: bonnet, pacifier, diaper and fuzzy Ugg boots
+function drawBaby(x, y, angle) {
+  ctx.save();
+  ctx.translate(x,y); ctx.rotate(angle); ctx.scale(catSquish,catStretch);
+  if(combo>=3){
+    const gc=['#ff8800','#ff4400','#ff0066','#aa00ff','#00ccff'];
+    ctx.shadowColor=gc[Math.min(Math.floor((combo-1)/4),4)];
+    ctx.shadowBlur=12+Math.min(combo*1.5,30);
+  }
+  const skin='#f6c9a8', skinD='#d99c78', line='#8a5a44';
+  const kick=Math.sin(frameCount*0.3)*2.5, wave=Math.sin(frameCount*0.25)*4;
+  // Arms
+  ctx.lineCap='round'; ctx.strokeStyle=line; ctx.lineWidth=7.5;
+  for(const s of[-1,1]){ ctx.beginPath(); ctx.moveTo(s*11,-3); ctx.quadraticCurveTo(s*19,-6,s*21,-13+s*wave); ctx.stroke(); }
+  ctx.strokeStyle=skin; ctx.lineWidth=5;
+  for(const s of[-1,1]){ ctx.beginPath(); ctx.moveTo(s*11,-3); ctx.quadraticCurveTo(s*19,-6,s*21,-13+s*wave); ctx.stroke(); }
+  // Legs
+  ctx.strokeStyle=line; ctx.lineWidth=8;
+  for(const s of[-1,1]){ ctx.beginPath(); ctx.moveTo(s*7,14); ctx.lineTo(s*8,24+s*kick); ctx.stroke(); }
+  ctx.strokeStyle=skin; ctx.lineWidth=5.5;
+  for(const s of[-1,1]){ ctx.beginPath(); ctx.moveTo(s*7,14); ctx.lineTo(s*8,24+s*kick); ctx.stroke(); }
+  // Ugg boots: tan suede with a fluffy cream cuff
+  for(const s of[-1,1]){
+    const bx=s*8, by=28+s*kick;
+    ctx.beginPath(); ctx.roundRect(bx-6,by-6,12,12,[3,3,5,5]);
+    const bg=ctx.createLinearGradient(bx-6,0,bx+6,0); bg.addColorStop(0,'#c99a63'); bg.addColorStop(1,'#a87a46');
+    ctx.fillStyle=bg; ctx.fill(); ctx.strokeStyle='#6e4a24'; ctx.lineWidth=1.5; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(bx+s*2.5,by+5,6.5,3,0,0,Math.PI*2); ctx.fillStyle='#b8875a'; ctx.fill(); ctx.stroke(); // toe
+    ctx.fillStyle='#fff6e6';
+    for(let i=-2;i<=2;i++){ ctx.beginPath(); ctx.arc(bx+i*2.6,by-6,2.4,0,Math.PI*2); ctx.fill(); }
+    ctx.strokeStyle='rgba(110,74,36,0.5)'; ctx.lineWidth=0.8;
+    ctx.beginPath(); ctx.moveTo(bx,by-3); ctx.lineTo(bx,by+3); ctx.stroke(); // seam
+  }
+  // Chubby torso
+  ctx.save();
+  if(combo<3){ctx.shadowColor='rgba(0,0,0,0.35)';ctx.shadowBlur=10;ctx.shadowOffsetX=2;ctx.shadowOffsetY=5;}
+  ctx.beginPath(); ctx.ellipse(0,2,13,12,0,0,Math.PI*2);
+  const tg=ctx.createRadialGradient(-4,-3,2,0,2,15); tg.addColorStop(0,'#ffe2cc'); tg.addColorStop(1,skinD);
+  ctx.fillStyle=tg; ctx.fill(); ctx.restore();
+  ctx.beginPath(); ctx.ellipse(0,2,13,12,0,0,Math.PI*2); ctx.strokeStyle=line; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle=line; ctx.beginPath(); ctx.arc(0,1,1.2,0,Math.PI*2); ctx.fill(); // belly button
+  // Diaper
+  ctx.beginPath();
+  ctx.moveTo(-14,5); ctx.quadraticCurveTo(0,9,14,5); ctx.lineTo(12,14); ctx.quadraticCurveTo(0,22,-12,14); ctx.closePath();
+  const dg=ctx.createLinearGradient(0,5,0,20); dg.addColorStop(0,'#ffffff'); dg.addColorStop(1,'#dfe8f2');
+  ctx.fillStyle=dg; ctx.fill(); ctx.strokeStyle='#9aa8b8'; ctx.lineWidth=1.6; ctx.stroke();
+  ctx.fillStyle='#8fd0ff';
+  for(const s of[-1,1]){ ctx.beginPath(); ctx.roundRect(s*11-3,6,6,4,1.5); ctx.fill(); } // tabs
+  ctx.fillStyle='#ffd23a'; ctx.beginPath(); ctx.arc(0,12,1.8,0,Math.PI*2); ctx.fill(); // little duck dot
+  // Bonnet back (behind head)
+  const bon='#ffb6d5', bonD='#e889b4';
+  ctx.beginPath(); ctx.arc(0,-22,20,Math.PI*0.85,Math.PI*2.15); ctx.closePath();
+  ctx.fillStyle=bon; ctx.fill(); ctx.strokeStyle=bonD; ctx.lineWidth=1.8; ctx.stroke();
+  // Head
+  ctx.beginPath(); ctx.arc(0,-21,15.5,0,Math.PI*2);
+  const hg=ctx.createRadialGradient(-5,-26,2,0,-21,17); hg.addColorStop(0,'#ffe8d8'); hg.addColorStop(1,'#efb592');
+  ctx.fillStyle=hg; ctx.fill(); ctx.strokeStyle=line; ctx.lineWidth=1.8; ctx.stroke();
+  // Bonnet brim frill
+  ctx.fillStyle='#fff';
+  for(let i=0;i<=10;i++){ const a=Math.PI*(0.92+i*0.116); ctx.beginPath(); ctx.arc(Math.cos(a)*18,-22+Math.sin(a)*18,3.1,0,Math.PI*2); ctx.fill(); }
+  ctx.strokeStyle=bonD; ctx.lineWidth=1.2; ctx.beginPath(); ctx.arc(0,-22,15.6,Math.PI*1.0,Math.PI*2.0); ctx.stroke();
+  // Ribbon tied under chin
+  ctx.strokeStyle=bonD; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(-15,-17); ctx.quadraticCurveTo(-8,-3,0,-5); ctx.moveTo(15,-17); ctx.quadraticCurveTo(8,-3,0,-5); ctx.stroke();
+  ctx.fillStyle=bon;
+  for(const s of[-1,1]){ ctx.beginPath(); ctx.ellipse(s*4,-5,4,2.4,s*0.4,0,Math.PI*2); ctx.fill(); ctx.stroke(); }
+  // Eyes — big doll eyes with lashes
+  for(const s of[-1,1]){
+    ctx.fillStyle='#fff'; ctx.beginPath(); ctx.ellipse(s*6,-23,4,4.6,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#4a7fd0'; ctx.beginPath(); ctx.arc(s*6,-22.5,2.9,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#10203a'; ctx.beginPath(); ctx.arc(s*6,-22.5,1.6,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(s*6+1.1,-23.8,0.9,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle='#3a2418'; ctx.lineWidth=1.2;
+    for(let k=-1;k<=1;k++){ ctx.beginPath(); ctx.moveTo(s*6+k*2.2,-27.2); ctx.lineTo(s*6+k*3,-29.4); ctx.stroke(); }
+  }
+  // Rosy cheeks
+  ctx.fillStyle='rgba(255,110,120,0.4)';
+  for(const s of[-1,1]){ ctx.beginPath(); ctx.ellipse(s*10,-16.5,3.2,2,0,0,Math.PI*2); ctx.fill(); }
+  // Pacifier (pops out when screaming)
+  if(screamTimer>0){
+    ctx.beginPath(); ctx.ellipse(0,-13.5,3.6,3.2,0,0,Math.PI*2); ctx.fillStyle='#4a1010'; ctx.fill();
+    ctx.save(); ctx.translate(9,-4); ctx.rotate(0.6);
+  } else { ctx.save(); ctx.translate(0,-13.5); }
+  ctx.beginPath(); ctx.ellipse(0,0,5.5,3.6,0,0,Math.PI*2); ctx.fillStyle='#8fd0ff'; ctx.fill();
+  ctx.strokeStyle='#4a90c8'; ctx.lineWidth=1.2; ctx.stroke();
+  ctx.beginPath(); ctx.arc(0,3.4,2.6,0,Math.PI*2); ctx.strokeStyle='#ff8fbf'; ctx.lineWidth=1.8; ctx.stroke();
+  ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(-1.8,-1,1,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+  ctx.shadowBlur=0;
+  ctx.restore();
 }
 
 // Unicorn cat: rainbow cape + normal cat + golden horn
@@ -2746,6 +2897,8 @@ function update() {
       catSpin*=0.5;
       shakePow=Math.min(absVY*0.9, chaosModeTimer>0?22:lionModeTimer>0?16:12);
       if (catIsNugget) { SFX.chicken(); if (absVY > 12) screamTimer = 38; }
+      else if (catIsBaby) { if (absVY > 12) { screamTimer = 38; SFX.wah(); } }
+      else if (catIsPoop) { SFX.plop(); if (absVY > 12) screamTimer = 38; }
       else if (absVY > 12) { screamTimer = 38; SFX.meow(); }
       if(chaosModeTimer>0){ spawnParticles(catX,groundY,'#ff00ff',18,2.0); spawnParticles(catX,groundY,'#00ffff',12,1.5); }
       else if(lionModeTimer>0) spawnParticles(catX,groundY,'#ff8800',14,1.6);
@@ -2856,7 +3009,9 @@ function draw() {
   const catDrawX=catX-cam, catDrawY=catY;
   if(chaosModeTimer>0) drawChaosAura(catDrawX, catDrawY);
   if(lionModeTimer>0) drawLionMane(catDrawX, catDrawY, catAngle);
-  if(catIsNugget) drawNugget(catDrawX, catDrawY, catAngle);
+  if(catIsBaby) drawBaby(catDrawX, catDrawY, catAngle);
+  else if(catIsPoop) drawNugget(catDrawX, catDrawY, catAngle, 'poop', poopStyle, poopPickedColor);
+  else if(catIsNugget) drawNugget(catDrawX, catDrawY, catAngle);
   else if(catIsFat) drawFatCat(catDrawX, catDrawY, catAngle);
   else if(catIsTieDye) drawTieDyeCat(catDrawX, catDrawY, catAngle);
   else if(catIsUnicornCat) drawUnicornCat(catDrawX, catDrawY, catAngle);
@@ -2974,14 +3129,14 @@ canvas.addEventListener('touchmove',onMove,{passive:false});
 canvas.addEventListener('touchend',onUp);
 
 function syncColorWheels() {
-  const mode = catIsNugget ? 'nugget' : catIsUnicornCat ? 'unicat' : catIsTieDye ? 'tiedye' : catIsFat ? 'fat' : 'regular';
-  const colorVal = catIsNugget ? nuggetPickedColor : catIsFat ? fatCatPickedColor : catPickedColor;
+  const mode = catIsBaby ? 'baby' : catIsPoop ? 'poop' : catIsNugget ? 'nugget' : catIsUnicornCat ? 'unicat' : catIsTieDye ? 'tiedye' : catIsFat ? 'fat' : 'regular';
+  const colorVal = catIsPoop ? poopPickedColor : catIsNugget ? nuggetPickedColor : catIsFat ? fatCatPickedColor : catPickedColor;
   document.getElementById('splashCatColor').value = colorVal;
   document.getElementById('goCatColor').value = colorVal;
-  const hideColor = catIsUnicornCat || catIsTieDye || (catIsNugget && nuggetStyle==='rainbow');
+  const hideColor = catIsUnicornCat || catIsTieDye || catIsBaby || (catIsNugget && nuggetStyle==='rainbow') || (catIsPoop && poopStyle==='rainbow');
   document.getElementById('splash-color-row').style.display = hideColor ? 'none' : 'flex';
   document.getElementById('go-color-row').style.display = hideColor ? 'none' : 'flex';
-  ['regular','fat','tiedye','unicat','nugget'].forEach(m => {
+  ['regular','fat','tiedye','unicat','nugget','poop','baby'].forEach(m => {
     const locked = (m==='fat' && !fatCatUnlocked) ||
                    (m==='tiedye' && !tieDyeCatUnlocked) ||
                    (m==='unicat' && !unicornCatUnlocked);
@@ -3001,8 +3156,11 @@ function syncColorWheels() {
     el.style.display = catIsNugget ? 'flex' : 'none';
     el.querySelectorAll('.nopt').forEach(n=>n.classList.toggle('sel', n.dataset.shape===nuggetShape));
     el.querySelectorAll('.nstyle').forEach(n=>n.classList.toggle('sel', n.dataset.style===nuggetStyle));
+    const pe=document.getElementById(pre+'-poop-opts');
+    pe.style.display = catIsPoop ? 'flex' : 'none';
+    pe.querySelectorAll('.nstyle').forEach(n=>n.classList.toggle('sel', n.dataset.style===poopStyle));
   }
-  document.getElementById('instruct').textContent = catIsNugget ? 'Pull back on the nugget to launch! 🍗' : 'Pull back on the cat to launch! 🐾';
+  document.getElementById('instruct').textContent = catIsBaby ? 'Pull back on the baby to launch! 🍼' : catIsPoop ? 'Pull back on the poop to launch! 💩' : catIsNugget ? 'Pull back on the nugget to launch! 🍗' : 'Pull back on the cat to launch! 🐾';
   renderCatAvatars();
 }
 function buildNuggetOpts() {
@@ -3012,9 +3170,13 @@ function buildNuggetOpts() {
         `<div class="nopt" data-shape="${k}" onclick="setNuggetShape('${k}')"><canvas width="46" height="46"></canvas><span>${NUGGET_SHAPES[k].label}</span></div>`).join('') + '</div>' +
       '<div class="nopt-row">' + NUGGET_STYLES.map(([k,l]) =>
         `<button class="nstyle" data-style="${k}" onclick="setNuggetStyle('${k}')">${l}</button>`).join('') + '</div>';
+    document.getElementById(pre+'-poop-opts').innerHTML =
+      '<div class="nopt-row">' + NUGGET_STYLES.map(([k,l]) =>
+        `<button class="nstyle" data-style="${k}" onclick="setPoopStyle('${k}')">${k==='plain'?'💩 Classic':l}</button>`).join('') + '</div>';
   }
 }
 function setNuggetShape(k) { nuggetShape=k; localStorage.setItem('kittyNuggetShape',k); syncColorWheels(); }
+function setPoopStyle(k) { poopStyle=k; localStorage.setItem('kittyPoopStyle',k); syncColorWheels(); }
 function setNuggetStyle(k) { nuggetStyle=k; localStorage.setItem('kittyNuggetStyle',k); syncColorWheels(); }
 function selectCat(mode) {
   if(mode==='fat'    && !fatCatUnlocked)     return;
@@ -3024,10 +3186,14 @@ function selectCat(mode) {
   catIsTieDye     = mode==='tiedye';
   catIsUnicornCat = mode==='unicat';
   catIsNugget     = mode==='nugget';
+  catIsPoop       = mode==='poop';
+  catIsBaby       = mode==='baby';
   localStorage.setItem('kittyUsingFat',    catIsFat        ? '1' : '0');
   localStorage.setItem('kittyUsingTieDye', catIsTieDye     ? '1' : '0');
   localStorage.setItem('kittyUsingUniCat', catIsUnicornCat ? '1' : '0');
   localStorage.setItem('kittyUsingNugget', catIsNugget     ? '1' : '0');
+  localStorage.setItem('kittyUsingPoop',   catIsPoop       ? '1' : '0');
+  localStorage.setItem('kittyUsingBaby',   catIsBaby       ? '1' : '0');
   syncColorWheels();
 }
 function renderCatAvatars() {
@@ -3041,6 +3207,8 @@ function renderCatAvatars() {
     { ids:['av-s-tiedye', 'av-g-tiedye' ], fn:()=>drawTieDyeCat(0,0,0),  scale:0.82, oy:4  },
     { ids:['av-s-unicat', 'av-g-unicat' ], fn:()=>drawUnicornCat(0,0,0), scale:0.65, oy:7  },
     { ids:['av-s-nugget', 'av-g-nugget' ], fn:()=>drawNuggetFit(56),    scale:1,    oy:0  },
+    { ids:['av-s-poop',   'av-g-poop'   ], fn:()=>drawNuggetFit(46,'poop',poopStyle,poopPickedColor), scale:1, oy:0 },
+    { ids:['av-s-baby',   'av-g-baby'   ], fn:()=>drawBaby(0,0,0),       scale:0.82, oy:3  },
   ];
   for(const cfg of configs) {
     for(const id of cfg.ids) {
@@ -3084,14 +3252,16 @@ function updateFatCatSwatches() {
   syncColorWheels();
 }
 document.getElementById('splashCatColor').addEventListener('input', e => {
-  if(catIsNugget){ nuggetPickedColor=e.target.value; localStorage.setItem('kittyNuggetColor',nuggetPickedColor); }
+  if(catIsPoop){ poopPickedColor=e.target.value; localStorage.setItem('kittyPoopColor',poopPickedColor); }
+  else if(catIsNugget){ nuggetPickedColor=e.target.value; localStorage.setItem('kittyNuggetColor',nuggetPickedColor); }
   else if(catIsFat){ fatCatPickedColor=e.target.value; localStorage.setItem('kittyFatPickedColor',fatCatPickedColor); }
   else{ catPickedColor=e.target.value; localStorage.setItem('kittyPickedColor',catPickedColor); }
   document.getElementById('goCatColor').value = e.target.value;
   renderCatAvatars();
 });
 document.getElementById('goCatColor').addEventListener('input', e => {
-  if(catIsNugget){ nuggetPickedColor=e.target.value; localStorage.setItem('kittyNuggetColor',nuggetPickedColor); }
+  if(catIsPoop){ poopPickedColor=e.target.value; localStorage.setItem('kittyPoopColor',poopPickedColor); }
+  else if(catIsNugget){ nuggetPickedColor=e.target.value; localStorage.setItem('kittyNuggetColor',nuggetPickedColor); }
   else if(catIsFat){ fatCatPickedColor=e.target.value; localStorage.setItem('kittyFatPickedColor',fatCatPickedColor); }
   else{ catPickedColor=e.target.value; localStorage.setItem('kittyPickedColor',catPickedColor); }
   document.getElementById('splashCatColor').value = e.target.value;
@@ -3107,7 +3277,7 @@ function showGameOver(){
   const d=Math.round(distance);
   const emojis=['😴','😐','😸','🚀','🌟','🏆','👑','🌈','💫','🔥'];
   const ei=Math.min(Math.floor(d/50),emojis.length-1);
-  document.getElementById('goEmoji').textContent=emojis[ei]+(catIsNugget?' Nugget Landed!':' Cat Landed!');
+  document.getElementById('goEmoji').textContent=emojis[ei]+(catIsBaby?' Baby Landed!':catIsPoop?' Poop Landed!':catIsNugget?' Nugget Landed!':' Cat Landed!');
   document.getElementById('goStats').textContent=d+' m';
   const extras=[];
   if(maxCombo>=3)extras.push(`Max Combo: x${maxCombo} 🔥`);
