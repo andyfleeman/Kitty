@@ -662,6 +662,7 @@ const SFX = (() => {
 
   function startMusic() {
     init();
+    loadChicken();
     if (ctx.state === 'suspended') ctx.resume();
     if (loopTimer) return;
     scheduleLoop(ctx.currentTime + 0.08);
@@ -697,12 +698,29 @@ const SFX = (() => {
     osc2.start(now); osc2.stop(now + 0.45);
   }
 
-  function say(text) {
-    if (muted || !('speechSynthesis' in window)) return;
-    const u = new SpeechSynthesisUtterance(text);
-    u.pitch = 2; u.rate = 1.35; u.volume = Math.min(1, volume / 0.72);
-    speechSynthesis.cancel();
-    speechSynthesis.speak(u);
+  // Squeaky "chicken!" voice clip (embedded so it works on every device, played through the game's audio)
+  const CHICKEN_MP3 = 'data:audio/mpeg;base64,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';
+  let chickenBuf = null, chickenLoading = false, chickenSrc = null;
+  function loadChicken() {
+    if (chickenBuf || chickenLoading || !ctx) return;
+    chickenLoading = true;
+    fetch(CHICKEN_MP3).then(r => r.arrayBuffer())
+      .then(ab => new Promise((res, rej) => ctx.decodeAudioData(ab, res, rej)))
+      .then(buf => { chickenBuf = buf; })
+      .catch(() => { chickenLoading = false; });
+  }
+  function chicken() {
+    if (!ctx) return;
+    if (!chickenBuf) { loadChicken(); return; }
+    if (muted) return;
+    if (chickenSrc) { try { chickenSrc.stop(); } catch(e) {} }
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = chickenBuf;
+    src.playbackRate.value = 0.95 + Math.random() * 0.15;
+    g.gain.value = 1.6;
+    src.connect(g); g.connect(master);
+    src.start();
+    chickenSrc = src;
   }
 
   function hit(kind) {
@@ -827,7 +845,7 @@ const SFX = (() => {
     gn.gain.setValueAtTime(0.45,now); gn.gain.exponentialRampToValueAtTime(0.0001,now+0.7);
     src.start(now);
   }
-  return { startMusic, meow, say, hit, roar, chaosRoar, setVol, toggle, isMuted: () => muted,
+  return { startMusic, meow, chicken, loadChicken, hit, roar, chaosRoar, setVol, toggle, isMuted: () => muted,
            getVol: () => Math.round(volume / 0.72 * 100) };
 })();
 
@@ -2609,7 +2627,7 @@ function update() {
       catVX*=GROUND_FRICTION;
       catSpin*=0.5;
       shakePow=Math.min(absVY*0.9, chaosModeTimer>0?22:lionModeTimer>0?16:12);
-      if (catIsNugget) { SFX.say('chicken!'); if (absVY > 12) screamTimer = 38; }
+      if (catIsNugget) { SFX.chicken(); if (absVY > 12) screamTimer = 38; }
       else if (absVY > 12) { screamTimer = 38; SFX.meow(); }
       if(chaosModeTimer>0){ spawnParticles(catX,groundY,'#ff00ff',18,2.0); spawnParticles(catX,groundY,'#00ffff',12,1.5); }
       else if(lionModeTimer>0) spawnParticles(catX,groundY,'#ff8800',14,1.6);
