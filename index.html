@@ -189,9 +189,14 @@ canvas { display:block; }
         <div class="cat-avatar-frame"><canvas id="av-s-baby" width="64" height="64"></canvas></div>
         <div class="cat-avatar-label">Baby</div>
       </div>
+      <div class="cat-avatar-wrap" id="sw-axo" onclick="selectCat('axo')">
+        <div class="cat-avatar-frame"><canvas id="av-s-axo" width="64" height="64"></canvas></div>
+        <div class="cat-avatar-label">Axolotl</div>
+      </div>
     </div>
     <div class="nugget-opts" id="s-nugget-opts"></div>
     <div class="nugget-opts" id="s-poop-opts"></div>
+    <div class="nugget-opts" id="s-axo-opts"></div>
     <div class="cat-color-row" id="splash-color-row">
       <input type="color" id="splashCatColor" class="cat-wheel-sm" value="#ff8c42">
       <span class="wheel-label">Color</span>
@@ -246,9 +251,14 @@ canvas { display:block; }
         <div class="cat-avatar-frame"><canvas id="av-g-baby" width="64" height="64"></canvas></div>
         <div class="cat-avatar-label">Baby</div>
       </div>
+      <div class="cat-avatar-wrap" id="gw-axo" onclick="selectCat('axo')">
+        <div class="cat-avatar-frame"><canvas id="av-g-axo" width="64" height="64"></canvas></div>
+        <div class="cat-avatar-label">Axolotl</div>
+      </div>
     </div>
     <div class="nugget-opts" id="g-nugget-opts"></div>
     <div class="nugget-opts" id="g-poop-opts"></div>
+    <div class="nugget-opts" id="g-axo-opts"></div>
     <div class="cat-color-row" id="go-color-row">
       <input type="color" id="goCatColor" class="cat-wheel-sm" value="#ff8c42">
       <span class="wheel-label">Color</span>
@@ -563,6 +573,9 @@ let nuggetStyle = localStorage.getItem('kittyNuggetStyle') || 'plain';
 let nuggetPickedColor = localStorage.getItem('kittyNuggetColor') || '#e8a63a';
 let catIsPoop = localStorage.getItem('kittyUsingPoop') === '1';
 let catIsBaby = localStorage.getItem('kittyUsingBaby') === '1';
+let catIsAxo = localStorage.getItem('kittyUsingAxo') === '1';
+let axoStyle = localStorage.getItem('kittyAxoStyle') || 'plain';
+let axoPickedColor = localStorage.getItem('kittyAxoColor') || '#f7a8c4';
 let poopStyle = localStorage.getItem('kittyPoopStyle') || 'plain';
 let poopPickedColor = localStorage.getItem('kittyPoopColor') || '#7a4a22';
 let lastBoostX = 0;
@@ -572,10 +585,10 @@ const WORLDS = [
   { name:'🍭 Candy Land',  skyT:[255,150,200], skyB:[255,200,230], skyBot:[120,40,90],
     rock:['#c0608a','#a04a72','#6a2a4a'], soil:['#e890b8','#d070a0','#b85888'], grass:['#ff9ad5','#ff6fbf','#c8448f'], grassHue:320,
     mtn:['rgba(200,90,170,0.55)','rgba(150,50,130,0.75)'], moon:[255,240,250] },
-  { name:'🌋 Lava Lands',  skyT:[40,4,4], skyB:[150,30,10], skyBot:[30,5,0],
+  { name:'🌋 Lava Lands', music:'lava',  skyT:[40,4,4], skyB:[150,30,10], skyBot:[30,5,0],
     rock:['#2a2020','#1c1414','#0c0808'], soil:['#3a2a2a','#2a1c1c','#1c1414'], grass:['#ffb020','#ff5a00','#b02000'], grassHue:20,
     mtn:['rgba(70,10,10,0.75)','rgba(25,5,5,0.9)'], moon:[255,120,40] },
-  { name:'❄️ Frozen Tundra', skyT:[120,170,230], skyB:[200,230,255], skyBot:[60,90,130],
+  { name:'❄️ Frozen Tundra', music:'tundra', skyT:[120,170,230], skyB:[200,230,255], skyBot:[60,90,130],
     rock:['#8aa0b8','#6a8098','#4a5c70'], soil:['#c8d8e8','#b0c4d8','#90a8c0'], grass:['#ffffff','#e0f0ff','#a8c8e8'], grassHue:205,
     mtn:['rgba(220,235,255,0.7)','rgba(150,180,215,0.85)'], moon:[255,255,255] },
   { name:'👽 Alien Planet', skyT:[10,60,50], skyB:[40,160,120], skyBot:[10,20,30],
@@ -587,6 +600,7 @@ let nextPortalX = 7000;
 let groundedFrames = 0;
 let skidding = false;
 let catSquish = 1, catStretch = 1;
+let poopSplat = 0, poopSplatX = 0, poopSplatSeed = 0;
 let screamTimer = 0;
 let lionModeTimer = 0;    // frames remaining for lion mode (15s)
 let chaosModeTimer = 0;   // frames remaining for chaos mode (20s)
@@ -677,10 +691,11 @@ const SFX = (() => {
 
   function piano(freq, t, dur, vol) {
     vol = vol || 0.36;
+    const out = musicOut || fxBus;
     [[1,1.0],[2,0.32],[3,0.13]].forEach(([harm,amp]) => {
       const osc = ctx.createOscillator();
       const g   = ctx.createGain();
-      osc.connect(g); g.connect(fxBus);
+      osc.connect(g); g.connect(out);
       osc.type = harm === 3 ? 'triangle' : 'sine';
       osc.frequency.value = freq * harm;
       const pk = vol * amp;
@@ -693,7 +708,94 @@ const SFX = (() => {
     });
   }
 
+  // ── World music themes ──
+  // musicOut carries the current loop; swapping themes fades it out so old notes don't overlap the new tune.
+  let musicOut = null, theme = 'normal';
+  function freshMusicOut() {
+    if (musicOut) {
+      const old = musicOut;
+      old.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
+      setTimeout(() => { try { old.disconnect(); } catch(e) {} }, 800);
+    }
+    musicOut = ctx.createGain(); musicOut.gain.value = 1; musicOut.connect(fxBus);
+  }
+  function restartMusic() {
+    if (!ctx) return;
+    if (loopTimer) { clearTimeout(loopTimer); loopTimer = null; }
+    freshMusicOut();
+    if (!muted) scheduleLoop(ctx.currentTime + 0.08);
+  }
+  function setTheme(name) {
+    if (name === theme) return;
+    theme = name;
+    if (ctx && (loopTimer || !muted)) restartMusic();
+  }
+  // "Wanna-wanna" lava bass: detuned saws through a resonant filter that sweeps open and shut
+  function wah(freq, t, dur, vol) {
+    const f = ctx.createBiquadFilter(), g = ctx.createGain();
+    f.type = 'lowpass'; f.Q.value = 9;
+    f.frequency.setValueAtTime(220, t); f.frequency.linearRampToValueAtTime(1500, t + dur*0.35); f.frequency.exponentialRampToValueAtTime(260, t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.02);
+    g.gain.setValueAtTime(vol, t + dur*0.75); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.05);
+    f.connect(g); g.connect(musicOut);
+    for (const d of [-6, 6]) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = freq; o.detune.value = d;
+      o.connect(f); o.start(t); o.stop(t + dur + 0.1);
+    }
+  }
+  // Shivery "brrr": low buzz with a fast tremolo, like chattering teeth
+  function brr(t, vol) {
+    const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    const lfo = ctx.createOscillator(), lg = ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(130, t); o.frequency.linearRampToValueAtTime(105, t + 0.3);
+    f.type = 'lowpass'; f.frequency.value = 900;
+    lfo.type = 'square'; lfo.frequency.value = 31; lg.gain.value = vol * 0.5;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * 0.5, t + 0.02);
+    g.gain.setValueAtTime(vol * 0.5, t + 0.24); g.gain.linearRampToValueAtTime(0, t + 0.3);
+    lfo.connect(lg); lg.connect(g.gain);
+    o.connect(f); f.connect(g); g.connect(musicOut);
+    o.start(t); o.stop(t + 0.32); lfo.start(t); lfo.stop(t + 0.32);
+  }
+  function chime(freq, t, vol) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+    o.connect(g); g.connect(musicOut); o.start(t); o.stop(t + 0.95);
+  }
+  function scheduleLava(t0) {
+    const B = 60 / 92;
+    const roots = [82.4, 98.0, 92.5, 77.8];           // E2, G2, F#2, D#2
+    const bells = [[659.3, 784.0], [740.0, 587.3], [698.5, 554.4], [622.3, 493.9]];
+    roots.forEach((r, bar) => {
+      const b0 = t0 + bar * 4 * B;
+      [0, 0.5, 1].forEach(x => wah(r, b0 + x*B, B*0.48, 0.32));   // wanna wanna wanna
+      wah(r * 2, b0 + 2.5*B, B*0.9, 0.24);
+      bells[bar].forEach((hz, i) => piano(hz, b0 + (2 + i)*B, B*0.9, 0.12));
+    });
+    return 16 * B;
+  }
+  function scheduleTundra(t0) {
+    const B = 60 / 100;
+    const arps = [[1046.5, 1318.5, 1568.0], [1174.7, 1396.9, 1760.0], [987.8, 1244.5, 1480.0], [1046.5, 1568.0, 2093.0]];
+    arps.forEach((arp, bar) => {
+      const b0 = t0 + bar * 4 * B;
+      [0, 0.5, 1, 1.5, 2].forEach(x => brr(b0 + x*B, 0.5));     // brr brr brr brr brr
+      arp.forEach((hz, i) => chime(hz, b0 + (2.5 + i*0.5)*B, 0.16));
+      piano(arp[0] / 4, b0, 4*B, 0.14);
+    });
+    return 16 * B;
+  }
+
   function scheduleLoop(t0) {
+    if (!musicOut) freshMusicOut();
+    if (theme === 'lava' || theme === 'tundra') {
+      const len = theme === 'lava' ? scheduleLava(t0) : scheduleTundra(t0);
+      loopTimer = setTimeout(() => {
+        if (!muted && ctx) scheduleLoop(ctx.currentTime + 0.05);
+        else loopTimer = null;
+      }, (len - 0.35) * 1000);
+      return;
+    }
     let t = t0;
     TUNE.forEach(([hz, b]) => { piano(hz, t, b * BEAT); t += b * BEAT; });
     const loopLen = TUNE.reduce((s,[,b]) => s + b, 0) * BEAT;
@@ -766,6 +868,18 @@ const SFX = (() => {
     g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(0.5, now + 0.04);
     g.gain.setValueAtTime(0.5, now + 0.3); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.46);
     o.start(now); o.stop(now + 0.5);
+  }
+  function blub() {
+    if (!ctx || muted) return;
+    const now = ctx.currentTime;
+    [0, 0.09].forEach((d, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.connect(g); g.connect(master); o.type = 'sine';
+      o.frequency.setValueAtTime(380 + i*160, now + d); o.frequency.exponentialRampToValueAtTime(1100 + i*300, now + d + 0.08);
+      g.gain.setValueAtTime(0, now + d); g.gain.linearRampToValueAtTime(0.45, now + d + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + d + 0.1);
+      o.start(now + d); o.stop(now + d + 0.12);
+    });
   }
   function plop() {
     if (!ctx || muted) return;
@@ -894,10 +1008,7 @@ const SFX = (() => {
       master.gain.cancelScheduledValues(ctx.currentTime);
       master.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.06);
     }
-    if (!muted && ctx) {
-      if (loopTimer) { clearTimeout(loopTimer); loopTimer = null; }
-      scheduleLoop(ctx.currentTime + 0.05);
-    }
+    if (!muted && ctx) restartMusic();
     return muted;
   }
 
@@ -947,7 +1058,7 @@ const SFX = (() => {
     gn.gain.setValueAtTime(0.45,now); gn.gain.exponentialRampToValueAtTime(0.0001,now+0.7);
     src.start(now);
   }
-  return { startMusic, meow, chicken, plop, wah, gooGoo, loadChicken, hit, roar, chaosRoar, setVol, toggle, isMuted: () => muted, toggleFx, isFxOff: () => fxOff,
+  return { startMusic, setTheme, meow, chicken, plop, blub, wah, gooGoo, loadChicken, hit, roar, chaosRoar, setVol, toggle, isMuted: () => muted, toggleFx, isFxOff: () => fxOff,
            getVol: () => Math.round(volume / 0.72 * 100) };
 })();
 
@@ -1030,9 +1141,9 @@ function initGame() {
   particles = []; poofClouds = []; popups = []; speedLines = []; catTrail = [];
   trampolines = []; boosters = []; clouds = []; rainbows = []; unicorns = []; bgStars = []; portals = [];
   flashAlpha = 0;
-  worldTheme = 0; nextPortalX = 7000;
+  worldTheme = 0; nextPortalX = 7000; SFX.setTheme('normal');
   worldGenX = 300; lastBoostX = 0; groundedFrames = 0; skidding = false;
-  catSquish = 1; catStretch = 1;
+  catSquish = 1; catStretch = 1; poopSplat = 0;
   generateWorld(W * 5);
   // seed initial stars/clouds
   for (let i = 0; i < 8; i++) {
@@ -1584,8 +1695,8 @@ function drawStar5(x,y,r,c1,c2) {
 
 // ── LION / CHAOS OVERLAYS ──
 function drawLionMane(x, y, angle) {
-  const nsh = foodShape(catIsPoop ? 'poop' : nuggetShape);
-  const isFood = catIsNugget || catIsPoop;
+  const nsh = foodShape(catIsAxo ? 'axo' : catIsPoop ? 'poop' : nuggetShape);
+  const isFood = catIsNugget || catIsPoop || catIsAxo;
   const sz = catIsBaby ? 26 : isFood ? nsh.sz : catIsFat ? 44 : 26;
   const hx = catIsBaby ? 0 : isFood ? nsh.head[0]*sz : catIsFat ? sz*0.45 : sz*0.4;
   const hy = catIsBaby ? -22 : isFood ? nsh.head[1]*sz : catIsFat ? -sz*0.85 : -sz*1.1;
@@ -1942,7 +2053,12 @@ const NUGGET_SHAPES = {
 const POOP_SHAPE = { label:'Poop', sz:28, front:true, swirl:true,
   pts:[[-1.0,0.58],[-1.08,0.25],[-0.85,0.04],[-0.92,-0.18],[-0.66,-0.36],[-0.66,-0.58],[-0.36,-0.76],[-0.12,-0.95],[0.05,-1.28,1],[0.22,-0.95],[0.46,-0.76],[0.66,-0.58],[0.66,-0.36],[0.92,-0.18],[0.85,0.04],[1.08,0.25],[1.0,0.58],[0.5,0.7],[-0.5,0.7]],
   eye:[0,-0.1], mouth:[0,0.3], head:[0,-0.25], headR:0.78, horn:[0.3,-0.86,0.35] };
-function foodShape(k) { return k==='poop' ? POOP_SHAPE : (NUGGET_SHAPES[k] || NUGGET_SHAPES.classic); }
+// Axolotl: big smiley head with feathery gills, sunglasses, diaper and a curly tail
+const AXO_SHAPE = { label:'Axolotl', sz:26, front:true, smooth:true, axo:true,
+  pts:[[-0.55,0.8],[-0.6,0.32],[-0.78,0.1],[-1.0,-0.25],[-0.95,-0.7],[-0.5,-0.98],[0,-1.02],[0.5,-0.98],[0.95,-0.7],[1.0,-0.25],[0.78,0.1],[0.6,0.32],[0.55,0.8],[0,0.88]],
+  mouth:[0,-0.02], cheeks:[[-0.72,-0.22],[0.72,-0.22]], head:[0,-0.45], headR:0.95, horn:[0.18,-0.98,0.15],
+  extra:[[-1.55,-1.0],[1.55,-0.1],[1.5,0.75],[0,1.0]] };
+function foodShape(k) { return k==='axo' ? AXO_SHAPE : k==='poop' ? POOP_SHAPE : (NUGGET_SHAPES[k] || NUGGET_SHAPES.classic); }
 const NUGGET_STYLES = [['plain','🍗 Classic'],['rainbow','🌈 Rainbow'],['unicorn','🦄 Unicorn'],['lion','🦁 Lion']];
 const RAINBOW = ['#ff3366','#ff8800','#ffdd00','#66dd22','#22ccaa','#5577ff','#cc33ff'];
 
@@ -1985,6 +2101,34 @@ function drawNugget(x, y, angle, shapeKey=nuggetShape, style=nuggetStyle, col=nu
       ctx.fillStyle=i%2?'#f2a33a':'#c8621c'; ctx.fill();
     }
   }
+  if(sh.axo){
+    const bodyFill = rainbow ? hslStr((frameCount*0.012)%1,0.9,0.6) : col;
+    // Tail curling off to the right
+    const tw=Math.sin(frameCount*0.15)*0.08;
+    ctx.beginPath(); ctx.moveTo(0.35*sz,0.45*sz);
+    ctx.quadraticCurveTo(1.25*sz,(0.9+tw)*sz,1.45*sz,(0.15+tw)*sz);
+    ctx.quadraticCurveTo(1.1*sz,(0.45+tw)*sz,0.45*sz,0.2*sz); ctx.closePath();
+    ctx.fillStyle=bodyFill; ctx.fill(); ctx.strokeStyle=outline; ctx.lineWidth=2; ctx.stroke();
+    // Feathery gills, three per side
+    const gillC = rainbow ? null : hslDarken(col,0.12);
+    for(const s of[-1,1]) for(let i=0;i<3;i++){
+      const bx=s*(0.88+i*0.04)*sz, by=(-0.78+i*0.3)*sz;
+      const a=(s>0?0:Math.PI)+(-0.55+i*0.45)*s+Math.sin(frameCount*0.12+i+s)*0.12;
+      ctx.save(); ctx.translate(bx,by); ctx.rotate(a);
+      ctx.fillStyle = rainbow ? RAINBOW[(i*2+(s>0?1:0))%7] : gillC;
+      ctx.beginPath(); ctx.ellipse(0.28*sz,0,0.32*sz,0.1*sz,0,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle=outline; ctx.lineWidth=1.2; ctx.stroke();
+      for(let k=0;k<4;k++){ ctx.beginPath(); ctx.arc((0.12+k*0.13)*sz,-0.1*sz,0.06*sz,0,Math.PI*2); ctx.arc((0.12+k*0.13)*sz,0.1*sz,0.06*sz,0,Math.PI*2); ctx.fill(); }
+      ctx.restore();
+    }
+    // Little arms and feet
+    const kick=Math.sin(frameCount*0.3)*0.05;
+    ctx.fillStyle=bodyFill; ctx.strokeStyle=outline; ctx.lineWidth=1.6;
+    for(const s of[-1,1]){
+      ctx.beginPath(); ctx.ellipse(s*0.68*sz,(0.38+s*kick)*sz,0.17*sz,0.1*sz,s*0.6,0,Math.PI*2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(s*0.3*sz,(0.88-s*kick)*sz,0.16*sz,0.1*sz,0,0,Math.PI*2); ctx.fill(); ctx.stroke();
+    }
+  }
   // Stubby legs on the original nugget
   if(sh.legs){
     const kick=Math.sin(frameCount*0.3)*3;
@@ -2015,7 +2159,7 @@ function drawNugget(x, y, angle, shapeKey=nuggetShape, style=nuggetStyle, col=nu
       ctx.beginPath(); ctx.moveTo(-tw*sz,ty*sz); ctx.quadraticCurveTo(0,(ty+0.22)*sz,tw*sz,ty*sz); ctx.stroke();
     }
     ctx.restore();
-  } else {
+  } else if(!sh.smooth) {
   // Breading crumbs
   ctx.save(); nuggetPath(sh.pts,sz); ctx.clip();
   for(let i=0;i<26;i++){
@@ -2031,6 +2175,16 @@ function drawNugget(x, y, angle, shapeKey=nuggetShape, style=nuggetStyle, col=nu
   hs.addColorStop(0,'rgba(255,255,255,0.35)'); hs.addColorStop(1,'rgba(255,255,255,0)');
   ctx.fillStyle=hs; nuggetPath(sh.pts,sz); ctx.fill();
   ctx.shadowBlur=0;
+  if(sh.axo){
+    // Diaper
+    ctx.beginPath();
+    ctx.moveTo(-0.62*sz,0.36*sz); ctx.quadraticCurveTo(0,0.5*sz,0.62*sz,0.36*sz);
+    ctx.lineTo(0.56*sz,0.72*sz); ctx.quadraticCurveTo(0,1.0*sz,-0.56*sz,0.72*sz); ctx.closePath();
+    const dg=ctx.createLinearGradient(0,0.36*sz,0,0.95*sz); dg.addColorStop(0,'#ffffff'); dg.addColorStop(1,'#dfe8f2');
+    ctx.fillStyle=dg; ctx.fill(); ctx.strokeStyle='#9aa8b8'; ctx.lineWidth=1.6; ctx.stroke();
+    ctx.fillStyle='#8fd0ff';
+    for(const s of[-1,1]){ ctx.beginPath(); ctx.roundRect(s*0.5*sz-3,0.4*sz,6,4,1.5); ctx.fill(); }
+  }
   // Unicorn style: rainbow mane + golden horn
   if(style==='unicorn'){
     const [ux,uy,tilt]=[sh.horn[0]*sz, sh.horn[1]*sz, sh.horn[2]];
@@ -2049,7 +2203,20 @@ function drawNugget(x, y, angle, shapeKey=nuggetShape, style=nuggetStyle, col=nu
     ctx.restore();
   }
   // Face
-  const eyes = sh.front ? [[-0.3,-0.15],[0.3,-0.15]] : [sh.eye];
+  const eyes = sh.axo ? [] : sh.front ? [[-0.3,-0.15],[0.3,-0.15]] : [sh.eye];
+  if(sh.axo){
+    // Cool sunglasses
+    ctx.strokeStyle='#111'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(-0.12*sz,-0.5*sz); ctx.quadraticCurveTo(0,-0.58*sz,0.12*sz,-0.5*sz); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-0.72*sz,-0.52*sz); ctx.lineTo(-0.95*sz,-0.6*sz); ctx.moveTo(0.72*sz,-0.52*sz); ctx.lineTo(0.95*sz,-0.6*sz); ctx.stroke();
+    for(const s of[-1,1]){
+      ctx.beginPath(); ctx.roundRect(s*0.42*sz-0.3*sz,-0.64*sz,0.6*sz,0.36*sz,[3,3,0.16*sz,0.16*sz]);
+      const lg=ctx.createLinearGradient(0,-0.64*sz,0,-0.28*sz); lg.addColorStop(0,'#3a3a4a'); lg.addColorStop(1,'#0a0a12');
+      ctx.fillStyle=lg; ctx.fill(); ctx.strokeStyle='#000'; ctx.lineWidth=1.4; ctx.stroke();
+      ctx.strokeStyle='rgba(255,255,255,0.75)'; ctx.lineWidth=1.6;
+      ctx.beginPath(); ctx.moveTo(s*0.42*sz-0.18*sz,-0.56*sz); ctx.lineTo(s*0.42*sz-0.06*sz,-0.56*sz); ctx.stroke();
+    }
+  }
   const er = sh.front ? 0.16 : 0.15;
   for(const [ex,ey] of eyes){
     ctx.fillStyle='#fff';
@@ -2061,7 +2228,7 @@ function drawNugget(x, y, angle, shapeKey=nuggetShape, style=nuggetStyle, col=nu
     ctx.beginPath(); ctx.arc(ex*sz+2.2,ey*sz-1.5,1.5,0,Math.PI*2); ctx.fill();
   }
   ctx.fillStyle='rgba(255,110,90,0.38)';
-  const cheeks = sh.front ? [[-0.55,0.12],[0.55,0.12]] : [[sh.eye[0]-0.08,sh.eye[1]+0.26]];
+  const cheeks = sh.cheeks || (sh.front ? [[-0.55,0.12],[0.55,0.12]] : [[sh.eye[0]-0.08,sh.eye[1]+0.26]]);
   for(const [cx,cy] of cheeks){ ctx.beginPath(); ctx.ellipse(cx*sz,cy*sz,sz*0.11,sz*0.065,0,0,Math.PI*2); ctx.fill(); }
   const [mx,my]=[sh.mouth[0]*sz, sh.mouth[1]*sz];
   if(screamTimer>0){
@@ -2084,6 +2251,7 @@ function drawNuggetFit(box, shapeKey=nuggetShape, style=nuggetStyle, col=nuggetP
   if(style==='unicorn'){ const [ux,uy,t]=sh.horn; add(ux+Math.sin(t)*0.62, uy-Math.cos(t)*0.62); add(ux-1,uy+0.6); }
   if(style==='lion'){ const r=sh.headR*(sh.front?1.55:2.0); add(sh.head[0]-r,sh.head[1]-r); add(sh.head[0]+r,sh.head[1]+r); }
   if(sh.legs) add(0,0.95);
+  if(sh.extra) for(const e of sh.extra) add(e[0],e[1]);
   const w=(x1-x0)*sz, h=(y1-y0)*sz, k=Math.min(box/w, box/h);
   ctx.scale(k,k); ctx.translate(-(x0+x1)/2*sz, -(y0+y1)/2*sz);
   drawNugget(0,0,0,shapeKey,style,col);
@@ -2178,6 +2346,34 @@ function drawBaby(x, y, angle) {
   ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(-1.8,-1,1,0,Math.PI*2); ctx.fill();
   ctx.restore();
   ctx.shadowBlur=0;
+  ctx.restore();
+}
+
+// Poop splatter: a puddle plus blobs that fly out on impact and slide back together as it recovers
+function drawPoopSplat(sx, px, py) {
+  const k = poopSplat, out = Math.sqrt(k);
+  const base = poopStyle==='rainbow' ? null : poopPickedColor;
+  const colAt = i => base ? (i%2 ? hslDarken(base,0.12) : base) : RAINBOW[i%7];
+  ctx.save();
+  // Puddle
+  ctx.beginPath(); ctx.ellipse(sx, groundY-2, 18+52*out, 3+6*k, 0, 0, Math.PI*2);
+  ctx.fillStyle = base ? hslDarken(base,0.05) : hslStr((frameCount*0.012)%1,0.85,0.55);
+  ctx.globalAlpha = Math.min(1, k*2.2); ctx.fill();
+  ctx.strokeStyle = base ? hslDarken(base,0.35) : '#4a2060'; ctx.lineWidth = 1.5; ctx.stroke();
+  // Blobs
+  for(let i=0;i<9;i++){
+    const side = i%2 ? 1 : -1;
+    const spread = 20 + 70*out*(0.5 + 0.5*Math.abs(Math.sin(poopSplatSeed + i*1.7)));
+    const hop = Math.sin(Math.PI*out) * (6 + (i%3)*6);
+    // Spread out on the ground, then get pulled back into the poop as it recovers
+    const pull = Math.max(0, 1 - k*1.6);
+    const gx = sx + side*spread*(0.35 + i/14), gy = groundY - 3 - hop;
+    const bx = gx + (px - gx)*pull, by = gy + (py - gy)*pull;
+    const r = (3 + (i%4)*1.6) * (0.4 + 0.6*k);
+    ctx.beginPath(); ctx.ellipse(bx, by, r*1.3, r, 0, 0, Math.PI*2);
+    ctx.fillStyle = colAt(i); ctx.fill();
+    ctx.strokeStyle = base ? hslDarken(base,0.35) : '#4a2060'; ctx.lineWidth = 1; ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -2789,6 +2985,7 @@ function checkCollisions() {
     catX += 25000;
     let nw; do { nw = Math.floor(Math.random()*WORLDS.length); } while (nw === worldTheme);
     worldTheme = nw;
+    SFX.setTheme(WORLDS[nw].music || 'normal');
     worldGenX = Math.max(worldGenX, catX - W);
     nextPortalX = worldGenX + 8000 + Math.random()*5000;
     trampolines = trampolines.filter(t => t.x > catX - W);
@@ -2923,7 +3120,8 @@ function update() {
       shakePow=Math.min(absVY*0.9, chaosModeTimer>0?22:lionModeTimer>0?16:12);
       if (catIsNugget) { SFX.chicken(); if (absVY > 12) screamTimer = 38; }
       else if (catIsBaby) { SFX.gooGoo(); if (absVY > 12) screamTimer = 38; }
-      else if (catIsPoop) { SFX.plop(); if (absVY > 12) screamTimer = 38; }
+      else if (catIsAxo) { SFX.blub(); if (absVY > 12) screamTimer = 38; }
+      else if (catIsPoop) { poopSplat = 1; poopSplatX = catX; poopSplatSeed = Math.random()*10; SFX.plop(); if (absVY > 12) screamTimer = 38; }
       else if (absVY > 12) { screamTimer = 38; SFX.meow(); }
       if(chaosModeTimer>0){ spawnParticles(catX,groundY,'#ff00ff',18,2.0); spawnParticles(catX,groundY,'#00ffff',12,1.5); }
       else if(lionModeTimer>0) spawnParticles(catX,groundY,'#ff8800',14,1.6);
@@ -3034,8 +3232,17 @@ function draw() {
   const catDrawX=catX-cam, catDrawY=catY;
   if(chaosModeTimer>0) drawChaosAura(catDrawX, catDrawY);
   if(lionModeTimer>0) drawLionMane(catDrawX, catDrawY, catAngle);
-  if(catIsBaby) drawBaby(catDrawX, catDrawY, catAngle);
-  else if(catIsPoop) drawNugget(catDrawX, catDrawY, catAngle, 'poop', poopStyle, poopPickedColor);
+  if(catIsAxo) drawNugget(catDrawX, catDrawY, catAngle, 'axo', axoStyle, axoPickedColor);
+  else if(catIsBaby) drawBaby(catDrawX, catDrawY, catAngle);
+  else if(catIsPoop) {
+    if(poopSplat > 0.02) drawPoopSplat(poopSplatX - cam, catDrawX, catDrawY);
+    // Squash flat on impact, then spring back into shape as it bounces up
+    const sq = catSquish, st = catStretch;
+    catSquish *= 1 + 1.1*poopSplat; catStretch *= 1 - 0.6*poopSplat;
+    drawNugget(catDrawX, catDrawY + 10*poopSplat, catAngle*(1-poopSplat), 'poop', poopStyle, poopPickedColor);
+    catSquish = sq; catStretch = st;
+    poopSplat *= 0.93;
+  }
   else if(catIsNugget) drawNugget(catDrawX, catDrawY, catAngle);
   else if(catIsFat) drawFatCat(catDrawX, catDrawY, catAngle);
   else if(catIsTieDye) drawTieDyeCat(catDrawX, catDrawY, catAngle);
@@ -3154,14 +3361,14 @@ canvas.addEventListener('touchmove',onMove,{passive:false});
 canvas.addEventListener('touchend',onUp);
 
 function syncColorWheels() {
-  const mode = catIsBaby ? 'baby' : catIsPoop ? 'poop' : catIsNugget ? 'nugget' : catIsUnicornCat ? 'unicat' : catIsTieDye ? 'tiedye' : catIsFat ? 'fat' : 'regular';
-  const colorVal = catIsPoop ? poopPickedColor : catIsNugget ? nuggetPickedColor : catIsFat ? fatCatPickedColor : catPickedColor;
+  const mode = catIsAxo ? 'axo' : catIsBaby ? 'baby' : catIsPoop ? 'poop' : catIsNugget ? 'nugget' : catIsUnicornCat ? 'unicat' : catIsTieDye ? 'tiedye' : catIsFat ? 'fat' : 'regular';
+  const colorVal = catIsAxo ? axoPickedColor : catIsPoop ? poopPickedColor : catIsNugget ? nuggetPickedColor : catIsFat ? fatCatPickedColor : catPickedColor;
   document.getElementById('splashCatColor').value = colorVal;
   document.getElementById('goCatColor').value = colorVal;
-  const hideColor = catIsUnicornCat || catIsTieDye || catIsBaby || (catIsNugget && nuggetStyle==='rainbow') || (catIsPoop && poopStyle==='rainbow');
+  const hideColor = catIsUnicornCat || catIsTieDye || catIsBaby || (catIsNugget && nuggetStyle==='rainbow') || (catIsPoop && poopStyle==='rainbow') || (catIsAxo && axoStyle==='rainbow');
   document.getElementById('splash-color-row').style.display = hideColor ? 'none' : 'flex';
   document.getElementById('go-color-row').style.display = hideColor ? 'none' : 'flex';
-  ['regular','fat','tiedye','unicat','nugget','poop','baby'].forEach(m => {
+  ['regular','fat','tiedye','unicat','nugget','poop','baby','axo'].forEach(m => {
     const locked = (m==='fat' && !fatCatUnlocked) ||
                    (m==='tiedye' && !tieDyeCatUnlocked) ||
                    (m==='unicat' && !unicornCatUnlocked);
@@ -3184,8 +3391,11 @@ function syncColorWheels() {
     const pe=document.getElementById(pre+'-poop-opts');
     pe.style.display = catIsPoop ? 'flex' : 'none';
     pe.querySelectorAll('.nstyle').forEach(n=>n.classList.toggle('sel', n.dataset.style===poopStyle));
+    const ae=document.getElementById(pre+'-axo-opts');
+    ae.style.display = catIsAxo ? 'flex' : 'none';
+    ae.querySelectorAll('.nstyle').forEach(n=>n.classList.toggle('sel', n.dataset.style===axoStyle));
   }
-  document.getElementById('instruct').textContent = catIsBaby ? 'Pull back on the baby to launch! 🍼' : catIsPoop ? 'Pull back on the poop to launch! 💩' : catIsNugget ? 'Pull back on the nugget to launch! 🍗' : 'Pull back on the cat to launch! 🐾';
+  document.getElementById('instruct').textContent = catIsAxo ? 'Pull back on the axolotl to launch! 😎' : catIsBaby ? 'Pull back on the baby to launch! 🍼' : catIsPoop ? 'Pull back on the poop to launch! 💩' : catIsNugget ? 'Pull back on the nugget to launch! 🍗' : 'Pull back on the cat to launch! 🐾';
   renderCatAvatars();
 }
 function buildNuggetOpts() {
@@ -3198,9 +3408,13 @@ function buildNuggetOpts() {
     document.getElementById(pre+'-poop-opts').innerHTML =
       '<div class="nopt-row">' + NUGGET_STYLES.map(([k,l]) =>
         `<button class="nstyle" data-style="${k}" onclick="setPoopStyle('${k}')">${k==='plain'?'💩 Classic':l}</button>`).join('') + '</div>';
+    document.getElementById(pre+'-axo-opts').innerHTML =
+      '<div class="nopt-row">' + NUGGET_STYLES.map(([k,l]) =>
+        `<button class="nstyle" data-style="${k}" onclick="setAxoStyle('${k}')">${k==='plain'?'😎 Classic':l}</button>`).join('') + '</div>';
   }
 }
 function setNuggetShape(k) { nuggetShape=k; localStorage.setItem('kittyNuggetShape',k); syncColorWheels(); }
+function setAxoStyle(k) { axoStyle=k; localStorage.setItem('kittyAxoStyle',k); syncColorWheels(); }
 function setPoopStyle(k) { poopStyle=k; localStorage.setItem('kittyPoopStyle',k); syncColorWheels(); }
 function setNuggetStyle(k) { nuggetStyle=k; localStorage.setItem('kittyNuggetStyle',k); syncColorWheels(); }
 function selectCat(mode) {
@@ -3213,12 +3427,14 @@ function selectCat(mode) {
   catIsNugget     = mode==='nugget';
   catIsPoop       = mode==='poop';
   catIsBaby       = mode==='baby';
+  catIsAxo        = mode==='axo';
   localStorage.setItem('kittyUsingFat',    catIsFat        ? '1' : '0');
   localStorage.setItem('kittyUsingTieDye', catIsTieDye     ? '1' : '0');
   localStorage.setItem('kittyUsingUniCat', catIsUnicornCat ? '1' : '0');
   localStorage.setItem('kittyUsingNugget', catIsNugget     ? '1' : '0');
   localStorage.setItem('kittyUsingPoop',   catIsPoop       ? '1' : '0');
   localStorage.setItem('kittyUsingBaby',   catIsBaby       ? '1' : '0');
+  localStorage.setItem('kittyUsingAxo',    catIsAxo        ? '1' : '0');
   syncColorWheels();
 }
 function renderCatAvatars() {
@@ -3233,6 +3449,7 @@ function renderCatAvatars() {
     { ids:['av-s-unicat', 'av-g-unicat' ], fn:()=>drawUnicornCat(0,0,0), scale:0.65, oy:7  },
     { ids:['av-s-nugget', 'av-g-nugget' ], fn:()=>drawNuggetFit(56),    scale:1,    oy:0  },
     { ids:['av-s-poop',   'av-g-poop'   ], fn:()=>drawNuggetFit(46,'poop',poopStyle,poopPickedColor), scale:1, oy:0 },
+    { ids:['av-s-axo',    'av-g-axo'    ], fn:()=>drawNuggetFit(50,'axo',axoStyle,axoPickedColor), scale:1, oy:0 },
     { ids:['av-s-baby',   'av-g-baby'   ], fn:()=>drawBaby(0,0,0),       scale:0.82, oy:3  },
   ];
   for(const cfg of configs) {
@@ -3277,7 +3494,8 @@ function updateFatCatSwatches() {
   syncColorWheels();
 }
 document.getElementById('splashCatColor').addEventListener('input', e => {
-  if(catIsPoop){ poopPickedColor=e.target.value; localStorage.setItem('kittyPoopColor',poopPickedColor); }
+  if(catIsAxo){ axoPickedColor=e.target.value; localStorage.setItem('kittyAxoColor',axoPickedColor); }
+  else if(catIsPoop){ poopPickedColor=e.target.value; localStorage.setItem('kittyPoopColor',poopPickedColor); }
   else if(catIsNugget){ nuggetPickedColor=e.target.value; localStorage.setItem('kittyNuggetColor',nuggetPickedColor); }
   else if(catIsFat){ fatCatPickedColor=e.target.value; localStorage.setItem('kittyFatPickedColor',fatCatPickedColor); }
   else{ catPickedColor=e.target.value; localStorage.setItem('kittyPickedColor',catPickedColor); }
@@ -3285,7 +3503,8 @@ document.getElementById('splashCatColor').addEventListener('input', e => {
   renderCatAvatars();
 });
 document.getElementById('goCatColor').addEventListener('input', e => {
-  if(catIsPoop){ poopPickedColor=e.target.value; localStorage.setItem('kittyPoopColor',poopPickedColor); }
+  if(catIsAxo){ axoPickedColor=e.target.value; localStorage.setItem('kittyAxoColor',axoPickedColor); }
+  else if(catIsPoop){ poopPickedColor=e.target.value; localStorage.setItem('kittyPoopColor',poopPickedColor); }
   else if(catIsNugget){ nuggetPickedColor=e.target.value; localStorage.setItem('kittyNuggetColor',nuggetPickedColor); }
   else if(catIsFat){ fatCatPickedColor=e.target.value; localStorage.setItem('kittyFatPickedColor',fatCatPickedColor); }
   else{ catPickedColor=e.target.value; localStorage.setItem('kittyPickedColor',catPickedColor); }
@@ -3302,7 +3521,7 @@ function showGameOver(){
   const d=Math.round(distance);
   const emojis=['😴','😐','😸','🚀','🌟','🏆','👑','🌈','💫','🔥'];
   const ei=Math.min(Math.floor(d/50),emojis.length-1);
-  document.getElementById('goEmoji').textContent=emojis[ei]+(catIsBaby?' Baby Landed!':catIsPoop?' Poop Landed!':catIsNugget?' Nugget Landed!':' Cat Landed!');
+  document.getElementById('goEmoji').textContent=emojis[ei]+(catIsAxo?' Axolotl Landed!':catIsBaby?' Baby Landed!':catIsPoop?' Poop Landed!':catIsNugget?' Nugget Landed!':' Cat Landed!');
   document.getElementById('goStats').textContent=d+' m';
   const extras=[];
   if(maxCombo>=3)extras.push(`Max Combo: x${maxCombo} 🔥`);
