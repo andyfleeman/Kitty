@@ -116,7 +116,7 @@ canvas { display:block; }
 }
 .cat-picker { display:flex; flex-direction:column; align-items:center; margin-bottom:18px; }
 .cat-picker-label { color:#ffcce8; font-size:11px; letter-spacing:2.5px; text-transform:uppercase; font-family:Georgia,serif; margin-bottom:12px; }
-.cat-grid { display:flex; flex-direction:row; gap:14px; justify-content:center; }
+.cat-grid { display:flex; flex-direction:row; flex-wrap:wrap; gap:12px; justify-content:center; }
 .cat-avatar-wrap { display:flex; flex-direction:column; align-items:center; gap:5px; cursor:pointer; }
 .cat-avatar-frame { position:relative; width:68px; height:68px; border-radius:50%; background:rgba(20,10,40,0.88); border:3px solid rgba(255,255,255,0.2); transition:border-color 0.18s,box-shadow 0.18s; overflow:hidden; }
 .cat-avatar-frame canvas { width:68px; height:68px; display:block; }
@@ -165,6 +165,10 @@ canvas { display:block; }
         </div>
         <div class="cat-avatar-label">Unicorn</div>
       </div>
+      <div class="cat-avatar-wrap" id="sw-nugget" onclick="selectCat('nugget')">
+        <div class="cat-avatar-frame"><canvas id="av-s-nugget" width="64" height="64"></canvas></div>
+        <div class="cat-avatar-label">Nugget</div>
+      </div>
     </div>
     <div class="cat-color-row" id="splash-color-row">
       <input type="color" id="splashCatColor" class="cat-wheel-sm" value="#ff8c42">
@@ -207,6 +211,10 @@ canvas { display:block; }
           <div class="cat-lock" id="gl-unicat">🔒</div>
         </div>
         <div class="cat-avatar-label">Unicorn</div>
+      </div>
+      <div class="cat-avatar-wrap" id="gw-nugget" onclick="selectCat('nugget')">
+        <div class="cat-avatar-frame"><canvas id="av-g-nugget" width="64" height="64"></canvas></div>
+        <div class="cat-avatar-label">Nugget</div>
       </div>
     </div>
     <div class="cat-color-row" id="go-color-row">
@@ -516,6 +524,7 @@ if(highScore >= 75000  && !tieDyeCatUnlocked){ tieDyeCatUnlocked = true; localSt
 if(highScore >= 100000 && !unicornCatUnlocked){ unicornCatUnlocked = true; localStorage.setItem('kittyUniCat','1'); }
 let catIsTieDye = tieDyeCatUnlocked && localStorage.getItem('kittyUsingTieDye') === '1';
 let catIsUnicornCat = unicornCatUnlocked && localStorage.getItem('kittyUsingUniCat') === '1';
+let catIsNugget = localStorage.getItem('kittyUsingNugget') === '1';
 let lastBoostX = 0;
 let groundedFrames = 0;
 let skidding = false;
@@ -1747,6 +1756,82 @@ function drawTieDyeCat(x, y, angle) {
   });
 }
 
+
+// Chicken nugget: lumpy golden breaded blob with a face and little stubby legs
+function drawNugget(x, y, angle) {
+  ctx.save();
+  ctx.translate(x,y); ctx.rotate(angle); ctx.scale(catSquish,catStretch);
+  const sz=28;
+  if(combo>=3){
+    const gc=['#ff8800','#ff4400','#ff0066','#aa00ff','#00ccff'];
+    ctx.shadowColor=gc[Math.min(Math.floor((combo-1)/4),4)];
+    ctx.shadowBlur=12+Math.min(combo*1.5,30);
+  }
+  // Stubby legs (wiggle while flying)
+  const kick=Math.sin(frameCount*0.3)*3;
+  ctx.strokeStyle='#7a4a12'; ctx.lineWidth=4; ctx.lineCap='round';
+  for(const s of[-1,1]){
+    ctx.beginPath(); ctx.moveTo(s*sz*0.35,sz*0.5); ctx.lineTo(s*sz*0.42,sz*0.85+s*kick*0.5); ctx.stroke();
+  }
+  // Lumpy nugget outline
+  const pts=[[-1.0,-0.15],[-0.82,-0.6],[-0.35,-0.78],[0.1,-0.7],[0.55,-0.82],[0.95,-0.45],[1.02,0.1],[0.85,0.55],[0.35,0.68],[-0.15,0.62],[-0.65,0.66],[-0.98,0.32]];
+  const path=()=>{
+    ctx.beginPath();
+    const n=pts.length;
+    const mid=i=>{const a=pts[i%n],b=pts[(i+1)%n];return[(a[0]+b[0])/2*sz,(a[1]+b[1])/2*sz];};
+    let m=mid(n-1); ctx.moveTo(m[0],m[1]);
+    for(let i=0;i<n;i++){const m2=mid(i); ctx.quadraticCurveTo(pts[i][0]*sz,pts[i][1]*sz,m2[0],m2[1]);}
+    ctx.closePath();
+  };
+  ctx.save();
+  if(combo<3){ctx.shadowColor='rgba(0,0,0,0.38)';ctx.shadowBlur=12;ctx.shadowOffsetX=2;ctx.shadowOffsetY=6;}
+  path();
+  const g=ctx.createRadialGradient(-sz*0.3,-sz*0.35,sz*0.05,0,0,sz*1.1);
+  g.addColorStop(0,'#ffe08a'); g.addColorStop(0.5,'#e8a63a'); g.addColorStop(1,'#a8641c');
+  ctx.fillStyle=g; ctx.fill(); ctx.restore();
+  path(); ctx.strokeStyle='#6b3d0e'; ctx.lineWidth=2.5; ctx.stroke();
+  // Breading crumbs
+  ctx.save(); path(); ctx.clip();
+  const crumbs=[[-0.7,-0.3],[-0.45,0.35],[-0.2,-0.5],[0.3,-0.45],[0.7,-0.2],[0.6,0.35],[0.15,0.45],[-0.75,0.15],[0.85,0.1],[-0.05,0.25]];
+  for(const [cx,cy] of crumbs){
+    ctx.fillStyle='rgba(140,80,20,0.45)';
+    ctx.beginPath(); ctx.arc(cx*sz,cy*sz,1.8,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='rgba(255,240,180,0.55)';
+    ctx.beginPath(); ctx.arc(cx*sz-1.2,cy*sz-1.2,1.1,0,Math.PI*2); ctx.fill();
+  }
+  ctx.restore();
+  // Shine
+  const hs=ctx.createRadialGradient(-sz*0.35,-sz*0.4,0,-sz*0.3,-sz*0.35,sz*0.55);
+  hs.addColorStop(0,'rgba(255,255,255,0.35)'); hs.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=hs; path(); ctx.fill();
+  ctx.shadowBlur=0;
+  // Eyes
+  for(const s of[-1,1]){
+    ctx.fillStyle='#fff';
+    ctx.beginPath(); ctx.ellipse(s*sz*0.3,-sz*0.15,sz*0.16,sz*0.19,0,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle='#6b3d0e'; ctx.lineWidth=1.5; ctx.stroke();
+    ctx.fillStyle='#1a0e04';
+    ctx.beginPath(); ctx.arc(s*sz*0.3+1,-sz*0.12,sz*0.09,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#fff';
+    ctx.beginPath(); ctx.arc(s*sz*0.3+2.5,-sz*0.16,1.6,0,Math.PI*2); ctx.fill();
+  }
+  // Cheeks
+  ctx.fillStyle='rgba(255,110,90,0.35)';
+  for(const s of[-1,1]){ ctx.beginPath(); ctx.ellipse(s*sz*0.55,sz*0.12,sz*0.12,sz*0.07,0,0,Math.PI*2); ctx.fill(); }
+  // Mouth
+  if(screamTimer>0){
+    ctx.beginPath(); ctx.ellipse(0,sz*0.22,sz*0.15,sz*0.14,0,0,Math.PI*2);
+    ctx.fillStyle='#1a0808'; ctx.fill();
+    ctx.strokeStyle='#6b3d0e'; ctx.lineWidth=1.6; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0,sz*0.28,sz*0.08,sz*0.05,0,0,Math.PI*2);
+    ctx.fillStyle='#ff4455'; ctx.fill();
+  } else {
+    ctx.strokeStyle='#6b3d0e'; ctx.lineWidth=1.8; ctx.lineCap='round';
+    ctx.beginPath(); ctx.arc(0,sz*0.1,sz*0.16,0.2*Math.PI,0.8*Math.PI); ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // Unicorn cat: rainbow cape + normal cat + golden horn
 function drawUnicornCat(x, y, angle) {
   const sz = 26;
@@ -2591,7 +2676,8 @@ function draw() {
   const catDrawX=catX-cam, catDrawY=catY;
   if(chaosModeTimer>0) drawChaosAura(catDrawX, catDrawY);
   if(lionModeTimer>0) drawLionMane(catDrawX, catDrawY, catAngle);
-  if(catIsFat) drawFatCat(catDrawX, catDrawY, catAngle);
+  if(catIsNugget) drawNugget(catDrawX, catDrawY, catAngle);
+  else if(catIsFat) drawFatCat(catDrawX, catDrawY, catAngle);
   else if(catIsTieDye) drawTieDyeCat(catDrawX, catDrawY, catAngle);
   else if(catIsUnicornCat) drawUnicornCat(catDrawX, catDrawY, catAngle);
   else drawCat(catDrawX, catDrawY, catAngle);
@@ -2708,14 +2794,14 @@ canvas.addEventListener('touchmove',onMove,{passive:false});
 canvas.addEventListener('touchend',onUp);
 
 function syncColorWheels() {
-  const mode = catIsUnicornCat ? 'unicat' : catIsTieDye ? 'tiedye' : catIsFat ? 'fat' : 'regular';
+  const mode = catIsNugget ? 'nugget' : catIsUnicornCat ? 'unicat' : catIsTieDye ? 'tiedye' : catIsFat ? 'fat' : 'regular';
   const colorVal = catIsFat ? fatCatPickedColor : catPickedColor;
   document.getElementById('splashCatColor').value = colorVal;
   document.getElementById('goCatColor').value = colorVal;
-  const hideColor = catIsUnicornCat || catIsTieDye;
+  const hideColor = catIsUnicornCat || catIsTieDye || catIsNugget;
   document.getElementById('splash-color-row').style.display = hideColor ? 'none' : 'flex';
   document.getElementById('go-color-row').style.display = hideColor ? 'none' : 'flex';
-  ['regular','fat','tiedye','unicat'].forEach(m => {
+  ['regular','fat','tiedye','unicat','nugget'].forEach(m => {
     const locked = (m==='fat' && !fatCatUnlocked) ||
                    (m==='tiedye' && !tieDyeCatUnlocked) ||
                    (m==='unicat' && !unicornCatUnlocked);
@@ -2739,9 +2825,11 @@ function selectCat(mode) {
   catIsFat        = mode==='fat';
   catIsTieDye     = mode==='tiedye';
   catIsUnicornCat = mode==='unicat';
+  catIsNugget     = mode==='nugget';
   localStorage.setItem('kittyUsingFat',    catIsFat        ? '1' : '0');
   localStorage.setItem('kittyUsingTieDye', catIsTieDye     ? '1' : '0');
   localStorage.setItem('kittyUsingUniCat', catIsUnicornCat ? '1' : '0');
+  localStorage.setItem('kittyUsingNugget', catIsNugget     ? '1' : '0');
   syncColorWheels();
 }
 function renderCatAvatars() {
@@ -2754,6 +2842,7 @@ function renderCatAvatars() {
     { ids:['av-s-fat',    'av-g-fat'    ], fn:()=>drawFatCat(0,0,0),     scale:0.54, oy:-1 },
     { ids:['av-s-tiedye', 'av-g-tiedye' ], fn:()=>drawTieDyeCat(0,0,0),  scale:0.82, oy:4  },
     { ids:['av-s-unicat', 'av-g-unicat' ], fn:()=>drawUnicornCat(0,0,0), scale:0.65, oy:7  },
+    { ids:['av-s-nugget', 'av-g-nugget' ], fn:()=>drawNugget(0,0,0),     scale:0.95, oy:2  },
   ];
   for(const cfg of configs) {
     for(const id of cfg.ids) {
@@ -2809,7 +2898,7 @@ function showGameOver(){
   const d=Math.round(distance);
   const emojis=['😴','😐','😸','🚀','🌟','🏆','👑','🌈','💫','🔥'];
   const ei=Math.min(Math.floor(d/50),emojis.length-1);
-  document.getElementById('goEmoji').textContent=emojis[ei]+' Cat Landed!';
+  document.getElementById('goEmoji').textContent=emojis[ei]+(catIsNugget?' Nugget Landed!':' Cat Landed!');
   document.getElementById('goStats').textContent=d+' m';
   const extras=[];
   if(maxCombo>=3)extras.push(`Max Combo: x${maxCombo} 🔥`);
