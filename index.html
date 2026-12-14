@@ -103,6 +103,10 @@ canvas { display:block; }
   font-size:18px; cursor:pointer; padding:0; line-height:1;
 }
 #muteBtn:active { transform:scale(0.9); }
+#fxBtn { position:relative; background:none; border:none; font-size:17px; cursor:pointer; padding:0; line-height:1; }
+#fxBtn:active { transform:scale(0.9); }
+#fxBtn.off { opacity:0.45; }
+#fxBtn.off::after { content:''; position:absolute; left:-2px; right:-2px; top:50%; height:2px; background:#ff5050; transform:rotate(-40deg); }
 #volSlider {
   width:58px; height:4px; cursor:pointer; accent-color:#ffd84a;
   vertical-align:middle;
@@ -232,6 +236,7 @@ canvas { display:block; }
   </div>
   <div id="soundCtrl">
     <button id="muteBtn" onclick="toggleSound()">🔊</button>
+    <button id="fxBtn" onclick="toggleFx()">🎵</button>
     <input type="range" id="volSlider" min="0" max="100" value="70" oninput="setVolume(this.value)" title="Volume">
   </div>
   <div class="hud-box">
@@ -560,7 +565,8 @@ function slingY() { return groundY - 95; }
 
 // ── SOUND ────────────────────────────────────────────────────────────────────
 const SFX = (() => {
-  let ctx = null, master = null;
+  let ctx = null, master = null, fxBus = null;
+  let fxOff = localStorage.getItem('kittyFxOff') === '1';
   let muted = localStorage.getItem('kittyMuted') === '1';
   let volume = (parseInt(localStorage.getItem('kittyVol') || '70') / 100) * 0.72;
   let loopTimer = null;
@@ -628,6 +634,10 @@ const SFX = (() => {
     master = ctx.createGain();
     master.gain.value = muted ? 0 : volume;
     master.connect(ctx.destination);
+    // Music + bounce/booster effects go through fxBus so they can be switched off on their own
+    fxBus = ctx.createGain();
+    fxBus.gain.value = fxOff ? 0 : 1;
+    fxBus.connect(master);
   }
 
   function piano(freq, t, dur, vol) {
@@ -635,7 +645,7 @@ const SFX = (() => {
     [[1,1.0],[2,0.32],[3,0.13]].forEach(([harm,amp]) => {
       const osc = ctx.createOscillator();
       const g   = ctx.createGain();
-      osc.connect(g); g.connect(master);
+      osc.connect(g); g.connect(fxBus);
       osc.type = harm === 3 ? 'triangle' : 'sine';
       osc.frequency.value = freq * harm;
       const pk = vol * amp;
@@ -728,7 +738,7 @@ const SFX = (() => {
     const now = ctx.currentTime;
     const tone = (freq0, freq1, dur, type, vol) => {
       const o = ctx.createOscillator(), g = ctx.createGain();
-      o.connect(g); g.connect(master); o.type = type || 'sine';
+      o.connect(g); g.connect(fxBus); o.type = type || 'sine';
       o.frequency.setValueAtTime(freq0, now);
       if (freq1 !== freq0) o.frequency.exponentialRampToValueAtTime(freq1, now + dur * 0.7);
       g.gain.setValueAtTime(0, now);
@@ -742,7 +752,7 @@ const SFX = (() => {
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       const src = ctx.createBufferSource(), filt = ctx.createBiquadFilter(), g = ctx.createGain();
       src.buffer = buf; filt.type = ftype; filt.frequency.value = ffreq;
-      src.connect(filt); filt.connect(g); g.connect(master);
+      src.connect(filt); filt.connect(g); g.connect(fxBus);
       g.gain.setValueAtTime(vol || 0.18, now);
       g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
       src.start(now); src.stop(now + dur + 0.02);
@@ -760,7 +770,7 @@ const SFX = (() => {
       const lg = ctx.createGain(), g = ctx.createGain();
       lfo.frequency.value = 11; lg.gain.value = 120;
       lfo.connect(lg); lg.connect(o.frequency);
-      o.connect(g); g.connect(master); o.type = 'sine'; o.frequency.value = 380;
+      o.connect(g); g.connect(fxBus); o.type = 'sine'; o.frequency.value = 380;
       g.gain.setValueAtTime(0.20, now); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
       lfo.start(now); lfo.stop(now + 0.38); o.start(now); o.stop(now + 0.38);
     } else if (kind === 'geyser') {
@@ -783,6 +793,16 @@ const SFX = (() => {
       master.gain.cancelScheduledValues(ctx.currentTime);
       master.gain.setTargetAtTime(volume, ctx.currentTime, 0.04);
     }
+  }
+
+  function toggleFx() {
+    fxOff = !fxOff;
+    localStorage.setItem('kittyFxOff', fxOff ? '1' : '0');
+    if (fxBus) {
+      fxBus.gain.cancelScheduledValues(ctx.currentTime);
+      fxBus.gain.setTargetAtTime(fxOff ? 0 : 1, ctx.currentTime, 0.06);
+    }
+    return fxOff;
   }
 
   function toggle() {
@@ -845,7 +865,7 @@ const SFX = (() => {
     gn.gain.setValueAtTime(0.45,now); gn.gain.exponentialRampToValueAtTime(0.0001,now+0.7);
     src.start(now);
   }
-  return { startMusic, meow, chicken, loadChicken, hit, roar, chaosRoar, setVol, toggle, isMuted: () => muted,
+  return { startMusic, meow, chicken, loadChicken, hit, roar, chaosRoar, setVol, toggle, isMuted: () => muted, toggleFx, isFxOff: () => fxOff,
            getVol: () => Math.round(volume / 0.72 * 100) };
 })();
 
@@ -854,6 +874,12 @@ function toggleSound() {
   document.getElementById('muteBtn').textContent = m ? '🔇' : '🔊';
 }
 function setVolume(v) { SFX.setVol(+v); }
+function toggleFx() { updateFxBtn(SFX.toggleFx()); }
+function updateFxBtn(off) {
+  const b = document.getElementById('fxBtn');
+  b.classList.toggle('off', off);
+  b.title = off ? 'Music & sound effects off (character noises still on)' : 'Turn off music & sound effects (keeps character noises)';
+}
 
 // ── WORLD GEN ──
 function generateWorld(toX) {
@@ -2987,6 +3013,7 @@ document.getElementById('splashHi').textContent='Best: '+highScore+' m';
 initSprites();
 document.getElementById('muteBtn').textContent = SFX.isMuted() ? '🔇' : '🔊';
 document.getElementById('volSlider').value = SFX.getVol();
+updateFxBtn(SFX.isFxOff());
 loop();
 </script>
 </body>
