@@ -526,6 +526,24 @@ let catIsTieDye = tieDyeCatUnlocked && localStorage.getItem('kittyUsingTieDye') 
 let catIsUnicornCat = unicornCatUnlocked && localStorage.getItem('kittyUsingUniCat') === '1';
 let catIsNugget = localStorage.getItem('kittyUsingNugget') === '1';
 let lastBoostX = 0;
+// Each portal drops you into a different-looking world until the next portal
+const WORLDS = [
+  { name:'🌙 Twilight Meadow' },
+  { name:'🍭 Candy Land',  skyT:[255,150,200], skyB:[255,200,230], skyBot:[120,40,90],
+    rock:['#c0608a','#a04a72','#6a2a4a'], soil:['#e890b8','#d070a0','#b85888'], grass:['#ff9ad5','#ff6fbf','#c8448f'], grassHue:320,
+    mtn:['rgba(200,90,170,0.55)','rgba(150,50,130,0.75)'], moon:[255,240,250] },
+  { name:'🌋 Lava Lands',  skyT:[40,4,4], skyB:[150,30,10], skyBot:[30,5,0],
+    rock:['#2a2020','#1c1414','#0c0808'], soil:['#3a2a2a','#2a1c1c','#1c1414'], grass:['#ffb020','#ff5a00','#b02000'], grassHue:20,
+    mtn:['rgba(70,10,10,0.75)','rgba(25,5,5,0.9)'], moon:[255,120,40] },
+  { name:'❄️ Frozen Tundra', skyT:[120,170,230], skyB:[200,230,255], skyBot:[60,90,130],
+    rock:['#8aa0b8','#6a8098','#4a5c70'], soil:['#c8d8e8','#b0c4d8','#90a8c0'], grass:['#ffffff','#e0f0ff','#a8c8e8'], grassHue:205,
+    mtn:['rgba(220,235,255,0.7)','rgba(150,180,215,0.85)'], moon:[255,255,255] },
+  { name:'👽 Alien Planet', skyT:[10,60,50], skyB:[40,160,120], skyBot:[10,20,30],
+    rock:['#3a1a5a','#2a1040','#180828'], soil:['#5a2a80','#4a2068','#3a1850'], grass:['#c060ff','#9030e0','#5a10a0'], grassHue:280,
+    mtn:['rgba(200,40,180,0.55)','rgba(100,20,120,0.8)'], moon:[160,255,200] },
+];
+let worldTheme = 0;
+let nextPortalX = 7000;
 let groundedFrames = 0;
 let skidding = false;
 let catSquish = 1, catStretch = 1;
@@ -679,6 +697,14 @@ const SFX = (() => {
     osc2.start(now); osc2.stop(now + 0.45);
   }
 
+  function say(text) {
+    if (muted || !('speechSynthesis' in window)) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.pitch = 2; u.rate = 1.35; u.volume = Math.min(1, volume / 0.72);
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  }
+
   function hit(kind) {
     if (!ctx || muted) return;
     const now = ctx.currentTime;
@@ -801,7 +827,7 @@ const SFX = (() => {
     gn.gain.setValueAtTime(0.45,now); gn.gain.exponentialRampToValueAtTime(0.0001,now+0.7);
     src.start(now);
   }
-  return { startMusic, meow, hit, roar, chaosRoar, setVol, toggle, isMuted: () => muted,
+  return { startMusic, meow, say, hit, roar, chaosRoar, setVol, toggle, isMuted: () => muted,
            getVol: () => Math.round(volume / 0.72 * 100) };
 })();
 
@@ -854,7 +880,11 @@ function generateWorld(toX) {
         (!portals.length || portals.every(p => !p.active) || catX - Math.max(...portals.map(p=>p.x)) > 18000)) {
       portals.push({ x: worldGenX + Math.random()*300, y: catY - 60 - Math.random()*220, r: 52, angle: 0, active: true });
     }
-    if (portals.length > 6) portals = portals.filter(p => p.active);
+    if (worldGenX >= nextPortalX) {
+      portals.push({ x: worldGenX + 150, y: groundY - 140 - Math.random()*180, r: 60, angle: 0, active: true });
+      nextPortalX = worldGenX + 8000 + Math.random()*5000;
+    }
+    if (portals.length > 6) portals = portals.filter(p => p.active && p.x > cam - 400);
     for (let i = 0; i < 4; i++)
       bgStars.push({ x: worldGenX + Math.random() * 300, y: Math.random() * H * 0.58, r: 0.5 + Math.random() * 2.5, tw: Math.random() * 200 });
   }
@@ -874,6 +904,7 @@ function initGame() {
   particles = []; poofClouds = []; popups = []; speedLines = []; catTrail = [];
   trampolines = []; boosters = []; clouds = []; rainbows = []; unicorns = []; bgStars = []; portals = [];
   flashAlpha = 0;
+  worldTheme = 0; nextPortalX = 7000;
   worldGenX = 300; lastBoostX = 0; groundedFrames = 0; skidding = false;
   catSquish = 1; catStretch = 1;
   generateWorld(W * 5);
@@ -979,9 +1010,10 @@ function drawBg() {
   const spaceT = Math.min(altitude / (H * 1.4), 1);
 
   // Sky gradient: transitions from night/sunset → deep space
-  const skyT = lerpColor(lerpColor([18,10,72],[255,80,110],prog), [2,2,18], spaceT);
-  const skyB = lerpColor(lerpColor([70,25,145],[255,150,70],prog), [4,3,28], spaceT);
-  const skyBot = lerpColor([26,8,0], [0,0,10], spaceT);
+  const wt = WORLDS[worldTheme];
+  const skyT = lerpColor(wt.skyT || lerpColor([18,10,72],[255,80,110],prog), [2,2,18], spaceT);
+  const skyB = lerpColor(wt.skyB || lerpColor([70,25,145],[255,150,70],prog), [4,3,28], spaceT);
+  const skyBot = lerpColor(wt.skyBot || [26,8,0], [0,0,10], spaceT);
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, `rgb(${skyT})`);
   g.addColorStop(0.72, `rgb(${skyB})`);
@@ -1018,7 +1050,8 @@ function drawBg() {
   glow.addColorStop(0, `rgba(255,255,180,${(0.6 - prog * 0.3) * moonFade})`);
   glow.addColorStop(1, 'rgba(255,200,80,0)');
   ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(moonX, moonY, 55, 0, Math.PI*2); ctx.fill();
-  ctx.fillStyle = `rgba(255,255,210,${(0.9 - prog * 0.2) * moonFade})`;
+  const mc = wt.moon || [255,255,210];
+  ctx.fillStyle = `rgba(${mc[0]},${mc[1]},${mc[2]},${(0.9 - prog * 0.2) * moonFade})`;
   ctx.beginPath(); ctx.arc(moonX, moonY, 18, 0, Math.PI*2); ctx.fill();
 
   // Combo heat overlay
@@ -1033,17 +1066,20 @@ function drawBg() {
 }
 
 function drawGround() {
+  const wt=WORLDS[worldTheme];
+  const rk=wt.rock||['#5a3e28','#4a3020','#2e1e10'], sl=wt.soil||['#6b4520','#5a3818','#4a3020'], gr=wt.grass||['#55cc28','#3a9e18','#285e10'];
+  const gh=wt.grassHue!=null?wt.grassHue:108;
   // Rock base
   const rg=ctx.createLinearGradient(0,groundY+20,0,H);
-  rg.addColorStop(0,'#5a3e28'); rg.addColorStop(0.3,'#4a3020'); rg.addColorStop(1,'#2e1e10');
+  rg.addColorStop(0,rk[0]); rg.addColorStop(0.3,rk[1]); rg.addColorStop(1,rk[2]);
   ctx.fillStyle=rg; ctx.fillRect(0,groundY+20,W,H-groundY-20);
   // Soil layer
   const sg=ctx.createLinearGradient(0,groundY-5,0,groundY+30);
-  sg.addColorStop(0,'#6b4520'); sg.addColorStop(0.6,'#5a3818'); sg.addColorStop(1,'#4a3020');
+  sg.addColorStop(0,sl[0]); sg.addColorStop(0.6,sl[1]); sg.addColorStop(1,sl[2]);
   ctx.fillStyle=sg; ctx.fillRect(0,groundY-5,W,35);
   // Grass strip
   const gg=ctx.createLinearGradient(0,groundY-16,0,groundY+2);
-  gg.addColorStop(0,'#55cc28'); gg.addColorStop(0.5,'#3a9e18'); gg.addColorStop(1,'#285e10');
+  gg.addColorStop(0,gr[0]); gg.addColorStop(0.5,gr[1]); gg.addColorStop(1,gr[2]);
   ctx.fillStyle=gg; ctx.fillRect(0,groundY-16,W,20);
   ctx.fillStyle='rgba(120,240,60,0.14)'; ctx.fillRect(0,groundY-16,W,5);
   // Individual grass blades
@@ -1054,7 +1090,7 @@ function drawGround() {
     ctx.lineWidth=1.6; ctx.lineCap='round';
     ctx.strokeStyle='rgba(0,70,0,0.28)';
     ctx.beginPath(); ctx.moveTo(gx+lean+1,groundY-12); ctx.quadraticCurveTo(gx+lean*1.6+1.5,groundY-12-h2*0.55,gx+lean*2.2+2,groundY-12-h2); ctx.stroke();
-    ctx.strokeStyle=`hsl(${108+n*18},${72+n*18}%,${36+n*14}%)`;
+    ctx.strokeStyle=worldTheme===3?`hsl(${gh},${30+n*30}%,${82+n*14}%)`:`hsl(${gh+n*18},${72+n*18}%,${36+n*14}%)`;
     ctx.beginPath(); ctx.moveTo(gx+lean,groundY-12); ctx.quadraticCurveTo(gx+lean*1.6,groundY-12-h2*0.55,gx+lean*2.2,groundY-12-h2); ctx.stroke();
     ctx.strokeStyle='rgba(160,255,100,0.42)'; ctx.lineWidth=0.9;
     ctx.beginPath(); ctx.moveTo(gx+lean*1.9,groundY-12-h2*0.82); ctx.lineTo(gx+lean*2.2,groundY-12-h2); ctx.stroke();
@@ -1098,8 +1134,9 @@ function drawMountains() {
     }
     ctx.lineTo(W + 5, H); ctx.closePath(); ctx.fill();
   };
-  drawLayer(0.18, 'rgba(30,10,70,0.65)', 110, groundY - 85, 0.007);
-  drawLayer(0.38, 'rgba(18,6,50,0.82)', 75, groundY - 45, 0.012);
+  const mt = WORLDS[worldTheme].mtn || ['rgba(30,10,70,0.65)','rgba(18,6,50,0.82)'];
+  drawLayer(0.18, mt[0], 110, groundY - 85, 0.007);
+  drawLayer(0.38, mt[1], 75, groundY - 45, 0.012);
 }
 
 function drawSpeedLines() {
@@ -2438,6 +2475,12 @@ function checkCollisions() {
     if (Math.hypot(catX - p.x, catY - p.y) > p.r + 10) continue;
     p.active = false;
     catX += 25000;
+    let nw; do { nw = Math.floor(Math.random()*WORLDS.length); } while (nw === worldTheme);
+    worldTheme = nw;
+    worldGenX = Math.max(worldGenX, catX - W);
+    nextPortalX = worldGenX + 8000 + Math.random()*5000;
+    trampolines = trampolines.filter(t => t.x > catX - W);
+    boosters = boosters.filter(b => b.x > catX - W);
     cam = catX - W * 0.42;
     catY = 120;
     camY = catY - H * 0.5;
@@ -2449,7 +2492,7 @@ function checkCollisions() {
     spawnParticles(catX, catY, '#ffffff', 18, 1.4);
     comboAdd(5);
     const wb = document.getElementById('warpBanner');
-    wb.textContent = '⚡ WARP ZONE! +5,000 m ⚡';
+    wb.textContent = '⚡ +5,000 m → ' + WORLDS[worldTheme].name + ' ⚡';
     wb.style.opacity = '1';
     setTimeout(() => { wb.style.opacity = '0'; }, 2600);
     spawnPopup(catX - 25000, catY, '⚡ +5,000 m!', '#cc44ff');
@@ -2566,7 +2609,8 @@ function update() {
       catVX*=GROUND_FRICTION;
       catSpin*=0.5;
       shakePow=Math.min(absVY*0.9, chaosModeTimer>0?22:lionModeTimer>0?16:12);
-      if (absVY > 12) { screamTimer = 38; SFX.meow(); }
+      if (catIsNugget) { SFX.say('chicken!'); if (absVY > 12) screamTimer = 38; }
+      else if (absVY > 12) { screamTimer = 38; SFX.meow(); }
       if(chaosModeTimer>0){ spawnParticles(catX,groundY,'#ff00ff',18,2.0); spawnParticles(catX,groundY,'#00ffff',12,1.5); }
       else if(lionModeTimer>0) spawnParticles(catX,groundY,'#ff8800',14,1.6);
       spawnPoof(catX,groundY,8);
@@ -2816,6 +2860,7 @@ function syncColorWheels() {
       if(el) el.style.display = locked ? 'block' : 'none';
     });
   });
+  document.getElementById('instruct').textContent = catIsNugget ? 'Pull back on the nugget to launch! 🍗' : 'Pull back on the cat to launch! 🐾';
   renderCatAvatars();
 }
 function selectCat(mode) {
