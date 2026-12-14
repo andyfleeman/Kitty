@@ -1834,9 +1834,9 @@ function drawLionMane(x, y, angle) {
   const isFood = catIsNugget || catIsPoop || catIsAxo;
   const sz = catIsDaddy ? 26 : catIsBaby ? 26 : isFood ? nsh.sz : catIsFat ? 44 : 26;
   const hx = catIsDaddy ? 0 : catIsBaby ? 0 : isFood ? nsh.head[0]*sz : catIsFat ? sz*0.45 : sz*0.4;
-  const hy = catIsDaddy ? -3 : catIsBaby ? -22 : isFood ? nsh.head[1]*sz : catIsFat ? -sz*0.85 : -sz*1.1;
+  const hy = catIsDaddy ? -44 : catIsBaby ? -22 : isFood ? nsh.head[1]*sz : catIsFat ? -sz*0.85 : -sz*1.1;
   const pulse = 1 + Math.sin(frameCount * 0.22) * 0.15;
-  const maneR = (catIsDaddy ? 36 : catIsBaby ? 30 : isFood ? nsh.headR*sz*1.7 : catIsFat ? sz*0.95 : sz*1.05) * pulse;
+  const maneR = (catIsDaddy ? 34 : catIsBaby ? 30 : isFood ? nsh.headR*sz*1.7 : catIsFat ? sz*0.95 : sz*1.05) * pulse;
   ctx.save();
   ctx.translate(x, y); ctx.rotate(angle); ctx.scale(catSquish, catStretch);
   // Soft glow behind mane
@@ -2679,18 +2679,54 @@ function drawWeather() {
   ctx.restore();
 }
 
-// Daddy: a big floating face
+// Daddy: the photo face on a cartoon body (black tee, jeans, sneakers)
 function drawDaddy(x, y, angle) {
-  if (!DADDY_IMG.complete || !DADDY_IMG.naturalWidth) return;
-  const h = 62, w = h * DADDY_IMG.naturalWidth / DADDY_IMG.naturalHeight;
   const yell = screamTimer > 0 ? 1 + Math.sin(frameCount*0.9)*0.06 : 1;
+  const kick = Math.sin(frameCount*0.3)*3, wave = Math.sin(frameCount*0.25)*5;
   ctx.save();
-  ctx.translate(x, y); ctx.rotate(angle); ctx.scale(catSquish*yell, catStretch*yell);
+  ctx.translate(x, y); ctx.rotate(angle); ctx.scale(catSquish, catStretch);
   if (combo >= 3) {
     const gc=['#ff8800','#ff4400','#ff0066','#aa00ff','#00ccff'];
     ctx.shadowColor=gc[Math.min(Math.floor((combo-1)/4),4)]; ctx.shadowBlur=14+Math.min(combo*1.5,30);
-  } else { ctx.shadowColor='rgba(0,0,0,0.45)'; ctx.shadowBlur=10; ctx.shadowOffsetX=2; ctx.shadowOffsetY=6; }
-  ctx.drawImage(DADDY_IMG, -w/2, -h*0.55, w, h);
+  }
+  ctx.lineCap='round'; ctx.lineJoin='round';
+  // Legs (jeans) + sneakers
+  for (const s of [-1,1]) {
+    const fx = s*8, fy = 34 + s*kick;
+    ctx.strokeStyle='#1d2c4a'; ctx.lineWidth=10; ctx.beginPath(); ctx.moveTo(s*6,14); ctx.lineTo(fx,fy); ctx.stroke();
+    ctx.strokeStyle='#3b5b8c'; ctx.lineWidth=7;  ctx.beginPath(); ctx.moveTo(s*6,14); ctx.lineTo(fx,fy); ctx.stroke();
+    ctx.fillStyle='#f2f2f2'; ctx.strokeStyle='#333'; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.ellipse(fx+s*3,fy+4,8,4.5,0,0,Math.PI*2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle='#d23a3a'; ctx.fillRect(fx+s*3-6,fy+4.5,12,2);
+  }
+  // Arms (skin, short black sleeves)
+  for (const s of [-1,1]) {
+    const hx = s*24, hy = -14 + s*wave;
+    ctx.strokeStyle='#8a5a44'; ctx.lineWidth=8.5; ctx.beginPath(); ctx.moveTo(s*13,-8); ctx.quadraticCurveTo(s*22,-4,hx,hy); ctx.stroke();
+    ctx.strokeStyle='#f0bfa4'; ctx.lineWidth=6;   ctx.beginPath(); ctx.moveTo(s*13,-8); ctx.quadraticCurveTo(s*22,-4,hx,hy); ctx.stroke();
+    ctx.fillStyle='#f0bfa4'; ctx.beginPath(); ctx.arc(hx,hy,4,0,Math.PI*2); ctx.fill();
+  }
+  // Torso: black tee
+  ctx.save();
+  if (combo < 3) { ctx.shadowColor='rgba(0,0,0,0.4)'; ctx.shadowBlur=10; ctx.shadowOffsetX=2; ctx.shadowOffsetY=5; }
+  ctx.beginPath();
+  ctx.moveTo(-14,-14); ctx.quadraticCurveTo(0,-19,14,-14);
+  ctx.lineTo(18,-6); ctx.lineTo(13,-3); ctx.lineTo(13,15); ctx.quadraticCurveTo(0,19,-13,15);
+  ctx.lineTo(-13,-3); ctx.lineTo(-18,-6); ctx.closePath();
+  ctx.fillStyle='#1b1b1f'; ctx.fill(); ctx.restore();
+  ctx.strokeStyle='#000'; ctx.lineWidth=1.5; ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(-8,0); ctx.quadraticCurveTo(-2,4,-4,12); ctx.stroke();
+  // Belt
+  ctx.fillStyle='#4a2e1a'; ctx.fillRect(-13,12,26,3.5); ctx.fillStyle='#d8b040'; ctx.fillRect(-2.5,12,5,3.5);
+  // Head (photo) on top
+  if (DADDY_IMG.complete && DADDY_IMG.naturalWidth) {
+    const h = 58*yell, w = h * DADDY_IMG.naturalWidth / DADDY_IMG.naturalHeight;
+    ctx.save();
+    if (combo < 3) { ctx.shadowColor='rgba(0,0,0,0.35)'; ctx.shadowBlur=8; ctx.shadowOffsetY=3; }
+    ctx.drawImage(DADDY_IMG, -w/2, -18 - h*0.9, w, h);
+    ctx.restore();
+  }
   ctx.restore();
 }
 
@@ -3772,7 +3808,7 @@ function renderCatAvatars() {
     { ids:['av-s-unicat', 'av-g-unicat' ], fn:()=>drawUnicornCat(0,0,0), scale:0.65, oy:7  },
     { ids:['av-s-nugget', 'av-g-nugget' ], fn:()=>drawNuggetFit(56),    scale:1,    oy:0  },
     { ids:['av-s-poop',   'av-g-poop'   ], fn:()=>drawNuggetFit(46,'poop',poopStyle,poopPickedColor), scale:1, oy:0 },
-    { ids:['av-s-daddy',  'av-g-daddy'  ], fn:()=>drawDaddy(0,0,0),      scale:0.95, oy:2  },
+    { ids:['av-s-daddy',  'av-g-daddy'  ], fn:()=>drawDaddy(0,0,0),      scale:0.56, oy:8  },
     { ids:['av-s-axo',    'av-g-axo'    ], fn:()=>drawNuggetFit(50,'axo',axoStyle,axoPickedColor), scale:1, oy:0 },
     { ids:['av-s-baby',   'av-g-baby'   ], fn:()=>drawBaby(0,0,0),       scale:0.82, oy:3  },
   ];
